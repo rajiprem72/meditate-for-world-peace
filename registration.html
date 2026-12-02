@@ -157,6 +157,12 @@ button:disabled {
 
 <body>
 
+<!-- Hidden Google Apps Script bridge. Keep this URL in sync with your deployed Web App. -->
+<iframe id="appsScriptBridge"
+        src="https://script.google.com/macros/s/AKfycbwsqRjQoifrHBuFEVkHQGJPPUFFzjhgp6YvyYd7nZg2_ljJLS3_IXMZ3bahaR87-m6J/exec"
+        title="Secure registration connection" aria-hidden="true"
+        style="display:none;width:0;height:0;border:0"></iframe>
+
 <div class="container">
 
     <h1>🌍 Meditate for World Peace</h1>
@@ -164,7 +170,7 @@ button:disabled {
     <p class="subtitle">
         International Meditation Day Celebration<br>
         <strong>Sunday, 27 December 2026</strong><br>
-        11:00 AM – 11:30 AM
+        11:00 AM – 12:00 Noon
     </p>
 
     <div class="event">
@@ -262,6 +268,54 @@ button:disabled {
 
 const form = document.getElementById("registrationForm");
 const submitBtn = document.getElementById("submitBtn");
+const bridgeFrame = document.getElementById("appsScriptBridge");
+
+const bridgeRequests = new Map();
+let bridgeReady = false;
+
+function bridgeRequest(action, data) {
+    return new Promise((resolve, reject) => {
+        if (!bridgeReady || !bridgeFrame.contentWindow) {
+            reject(new Error("Secure connection to the registration server is not ready. Please refresh the page and try again."));
+            return;
+        }
+        const requestId = "req-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+        const timeout = setTimeout(() => {
+            bridgeRequests.delete(requestId);
+            reject(new Error("The registration server did not respond. Please try again. If payment was already made, do not pay again."));
+        }, 45000);
+        bridgeRequests.set(requestId, { resolve, reject, timeout });
+        bridgeFrame.contentWindow.postMessage({
+            requestId: requestId,
+            action: action,
+            data: data
+        }, "*");
+    });
+}
+
+window.addEventListener("message", function(event) {
+    if (event.source !== bridgeFrame.contentWindow) return;
+
+    if (event.data && event.data.type === "GSY_BRIDGE_READY") {
+        bridgeReady = true;
+        return;
+    }
+
+    const message = event.data || {};
+    if (!message.requestId || !bridgeRequests.has(message.requestId)) return;
+
+    const pending = bridgeRequests.get(message.requestId);
+    clearTimeout(pending.timeout);
+    bridgeRequests.delete(message.requestId);
+
+    if (message.ok) pending.resolve(message.result);
+    else pending.reject(new Error(message.error || "Registration server error."));
+});
+
+bridgeFrame.addEventListener("load", function() {
+    // The bridge sends its READY message after its own Apps Script runtime loads.
+    bridgeReady = false;
+});
 
 function updateParticipation() {
 
@@ -312,14 +366,11 @@ function getFormData() {
     };
 }
 
-form.addEventListener("submit", function(e) {
-
+form.addEventListener("submit", async function(e) {
     e.preventDefault();
-
     if (!form.reportValidity()) return;
 
     const data = getFormData();
-
     if (!/^\+?[0-9\s-]{8,18}$/.test(data.mobile)) {
         showStatus("Please enter a valid WhatsApp mobile number.", "error");
         return;
@@ -328,33 +379,24 @@ form.addEventListener("submit", function(e) {
     submitBtn.disabled = true;
     submitBtn.innerText = "Creating Payment Order...";
 
-    google.script.run
-        .withSuccessHandler(function(result) {
-
-            if (!result.success) {
-                submitBtn.disabled = false;
-                submitBtn.innerText = "Proceed to Payment";
-                showStatus(result.message || "Unable to create payment order.", "error");
-                return;
-            }
-
-            openRazorpay(result, data);
-
-        })
-        .withFailureHandler(function(error) {
-
-            submitBtn.disabled = false;
-            submitBtn.innerText = "Proceed to Payment";
-
-            showStatus(
-                "Registration error: " + error.message,
-                "error"
-            );
-
-        })
-        .createOrder(data);
-
+    try {
+        const result = await bridgeRequest("createOrder", data);
+        if (!result || !result.success) {
+            throw new Error(result && result.message ? result.message : "Unable to create payment order.");
+        }
+        openRazorpay(result, data);
+    } catch (error) {
+        submitBtn.disabled = false;
+        submitBtn.innerText = "Proceed to Payment";
+        showStatus("Registration error: " + escapeText(error.message), "error");
+    }
 });
+
+function escapeText(value) {
+    return String(value).replace(/[&<>"']/g, function(c) {
+        return {"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c];
+    });
+}
 
 function openRazorpay(order, data) {
 
@@ -390,51 +432,40 @@ function openRazorpay(order, data) {
                 "success"
             );
 
-            google.script.run
-                .withSuccessHandler(function(result) {
-
-                    if (result.success) {
-                        form.style.display = "none";
-
-                        showStatus(
-                            "<strong>Registration submitted successfully!</strong><br>" +
-                            "Registration ID: " + order.registrationId +
-                            "<br>Payment ID: " + response.razorpay_payment_id +
-                            "<br><br>Your payment is being confirmed. " +
-                            "Email and WhatsApp confirmation will follow after verification.",
-                            "success"
-                        );
-
-                    } else {
-                        showStatus(
-                            "Payment was received but verification is pending. " +
-                            "Please do not pay again. Your Payment ID is " +
-                            response.razorpay_payment_id +
-                            ". Please contact the organisers if confirmation is delayed.",
-                            "success"
-                        );
-                        submitBtn.disabled = true;
-                    }
-
-                })
-                .withFailureHandler(function(error) {
-
+            bridgeRequest("verifyPayment", {
+                registrationId: order.registrationId,
+                orderId: response.razorpay_order_id,
+                paymentId: response.razorpay_payment_id,
+                signature: response.razorpay_signature
+            }).then(function(result) {
+                if (result && result.success) {
+                    form.style.display = "none";
                     showStatus(
-                        "Payment was received. Verification is pending. " +
-                        "Please do not pay again. Payment ID: " +
-                        response.razorpay_payment_id,
+                        "<strong>Registration submitted successfully!</strong><br>" +
+                        "Registration ID: " + escapeText(order.registrationId) +
+                        "<br>Payment ID: " + escapeText(response.razorpay_payment_id) +
+                        "<br><br>" + escapeText(result.message || "Your payment has been verified.") +
+                        " Email and WhatsApp confirmation will follow after verification.",
                         "success"
                     );
-
+                } else {
+                    showStatus(
+                        "Payment was received but verification is pending. Please do not pay again. " +
+                        "Your Payment ID is " + escapeText(response.razorpay_payment_id) +
+                        ". Please contact the organisers if confirmation is delayed.",
+                        "success"
+                    );
                     submitBtn.disabled = true;
-
-                })
-                .verifyPayment(
-                    order.registrationId,
-                    response.razorpay_order_id,
-                    response.razorpay_payment_id,
-                    response.razorpay_signature
+                }
+            }).catch(function(error) {
+                showStatus(
+                    "Payment was received. Verification is pending. Please do not pay again. " +
+                    "Payment ID: " + escapeText(response.razorpay_payment_id) +
+                    ". Please contact the organisers if confirmation is delayed.",
+                    "success"
                 );
+                submitBtn.disabled = true;
+            });
 
         },
 
