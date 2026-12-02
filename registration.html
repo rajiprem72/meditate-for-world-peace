@@ -317,23 +317,40 @@ function pingAppsScriptBridge() {
     bridgeFrame.contentWindow.postMessage({ type: "GSY_BRIDGE_PING" }, "*");
 }
 
-// Start the handshake immediately and repeat it after iframe navigation/load.
-pingAppsScriptBridge();
-bridgeFrame.addEventListener("load", function() {
-    bridgeReady = false;
-    pingAppsScriptBridge();
-});
-
-// Retry briefly in case Apps Script finishes redirecting after the parent loads.
+// Start the handshake when the iframe has completed its initial navigation.
+// Apps Script may take longer than a few seconds to redirect and initialise.
 let bridgeHandshakeAttempts = 0;
-const bridgeHandshakeTimer = setInterval(function() {
-    if (bridgeReady || bridgeHandshakeAttempts >= 20) {
-        clearInterval(bridgeHandshakeTimer);
-        return;
-    }
-    bridgeHandshakeAttempts++;
+let bridgeHandshakeTimer = null;
+
+function startBridgeHandshake() {
     pingAppsScriptBridge();
-}, 500);
+    if (bridgeHandshakeTimer) clearInterval(bridgeHandshakeTimer);
+
+    // Retry for up to 90 seconds. Do not clear bridgeReady on later load events:
+    // doing so can undo a successful handshake during Apps Script redirects.
+    bridgeHandshakeTimer = setInterval(function() {
+        if (bridgeReady) {
+            clearInterval(bridgeHandshakeTimer);
+            bridgeHandshakeTimer = null;
+            return;
+        }
+        bridgeHandshakeAttempts++;
+        if (bridgeHandshakeAttempts >= 90) {
+            clearInterval(bridgeHandshakeTimer);
+            bridgeHandshakeTimer = null;
+            showStatus(
+                "Could not connect to the registration server after 90 seconds. Please reload the page. If the problem continues, contact the organisers.",
+                "error"
+            );
+            return;
+        }
+        pingAppsScriptBridge();
+    }, 1000);
+}
+
+bridgeFrame.addEventListener("load", startBridgeHandshake);
+// Also start once immediately in case the iframe has already loaded.
+startBridgeHandshake();
 
 function updateParticipation() {
 
