@@ -312,10 +312,28 @@ window.addEventListener("message", function(event) {
     else pending.reject(new Error(message.error || "Registration server error."));
 });
 
+function pingAppsScriptBridge() {
+    if (!bridgeFrame.contentWindow) return;
+    bridgeFrame.contentWindow.postMessage({ type: "GSY_BRIDGE_PING" }, "*");
+}
+
+// Start the handshake immediately and repeat it after iframe navigation/load.
+pingAppsScriptBridge();
 bridgeFrame.addEventListener("load", function() {
-    // The bridge sends its READY message after its own Apps Script runtime loads.
     bridgeReady = false;
+    pingAppsScriptBridge();
 });
+
+// Retry briefly in case Apps Script finishes redirecting after the parent loads.
+let bridgeHandshakeAttempts = 0;
+const bridgeHandshakeTimer = setInterval(function() {
+    if (bridgeReady || bridgeHandshakeAttempts >= 20) {
+        clearInterval(bridgeHandshakeTimer);
+        return;
+    }
+    bridgeHandshakeAttempts++;
+    pingAppsScriptBridge();
+}, 500);
 
 function updateParticipation() {
 
