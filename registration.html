@@ -273,18 +273,55 @@ const bridgeFrame = document.getElementById("appsScriptBridge");
 const bridgeRequests = new Map();
 let bridgeReady = false;
 
-function bridgeRequest(action, data) {
+
+async function bridgeRequest(action, data) {
+
+    // Wait up to 90 seconds for the Apps Script bridge.
+    if (!bridgeReady || !bridgeFrame.contentWindow) {
+
+        await new Promise((resolve, reject) => {
+
+            const startTime = Date.now();
+
+            const waitTimer = setInterval(() => {
+
+                if (bridgeReady && bridgeFrame.contentWindow) {
+                    clearInterval(waitTimer);
+                    resolve();
+                    return;
+                }
+
+                if (Date.now() - startTime >= 90000) {
+                    clearInterval(waitTimer);
+                    reject(new Error(
+                        "Apps Script connection failed after 90 seconds. Please reload the page."
+                    ));
+                }
+
+            }, 250);
+        });
+    }
+
+    // Send the request after the bridge is ready.
     return new Promise((resolve, reject) => {
-        if (!bridgeReady || !bridgeFrame.contentWindow) {
-            reject(new Error("Secure connection to the registration server is not ready. Please refresh the page and try again."));
-            return;
-        }
-        const requestId = "req-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+
+        const requestId =
+            "req-" + Date.now() + "-" +
+            Math.random().toString(36).slice(2);
+
         const timeout = setTimeout(() => {
             bridgeRequests.delete(requestId);
-            reject(new Error("The registration server did not respond. Please try again. If payment was already made, do not pay again."));
+            reject(new Error(
+                "The registration server did not respond. Please try again."
+            ));
         }, 45000);
-        bridgeRequests.set(requestId, { resolve, reject, timeout });
+
+        bridgeRequests.set(requestId, {
+            resolve: resolve,
+            reject: reject,
+            timeout: timeout
+        });
+
         bridgeFrame.contentWindow.postMessage({
             requestId: requestId,
             action: action,
