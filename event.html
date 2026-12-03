@@ -42,7 +42,7 @@
 
     <div style="margin-top:12px;">
       <label><strong>Your Registration ID</strong></label><br>
-      <input type="text" id="regid" placeholder="GSY2025-XXXXXX" disabled />
+      <input type="text" id="regid" placeholder="MWP26-20261203-134917-D37DC3" disabled />
     </div>
 
     <div style="margin-top:12px;">
@@ -88,7 +88,7 @@ const lockMsg = document.getElementById("lockMessage");
 lockMsg.innerHTML = `
   ⏳ The video and submission will unlock on  
   <b>${formatFullDate(unlockTime)} at ${unlockTime.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</b>.<br><br>
-  Please keep your Registration ID safe (GSY2025-XXXXXX).  
+  Please keep your Registration ID safe (MWP26-20261203-134917-D37DC3).  
   You must enter it twice: once here and once in the Event Completion Form.
 `;
 
@@ -195,7 +195,7 @@ document.getElementById("submitBtn").addEventListener("click", function() {
 
   const regID = document.getElementById("regid").value.trim();
   if (!regID) return alert("Please enter your Registration ID");
-  if (!/^GSY2025-/.test(regID)) return alert("Invalid Registration ID");
+  if (!/^MWP26-20261203-134917-D37DC3-/.test(regID)) return alert("Invalid Registration ID");
 
   localStorage.setItem("event_submitted", "YES");
   submitted = true;
