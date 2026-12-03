@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>International Meditation Day — Online Group Meditation</title>
+
+<style>
+  body { font-family: Arial, sans-serif; margin:0; background:#f6f8fb; color:#222; }
+  .wrap { max-width:900px; margin:28px auto; padding:18px; }
+  h1 { text-align:center; color:#b22; }
+  .player { background:#000; border-radius:10px; overflow:hidden; opacity:0.25; pointer-events:none; }
+  iframe { width:100%; height:520px; border:0; display:block; }
+  .info { margin-top:12px; padding:12px; background:#fff; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.06); }
+  .timer { font-size:22px; font-weight:700; color:#b22; }
+  input[type="text"] { padding:10px; width:100%; max-width:360px; border-radius:6px; border:1px solid #ddd; }
+  button { padding:10px 14px; border-radius:8px; border:0; background:#4e46e5; color:#fff;
+           cursor:pointer; box-shadow:0 4px 12px rgba(78,70,229,0.18); }
+  button[disabled] { opacity:0.55; cursor:not-allowed; }
+  .lockbox { margin-top:15px; padding:12px; background:#fff3cd; border-left:5px solid #ffca2c;
+             font-size:15px; border-radius:6px; }
+  .success { margin-top:16px; padding:14px; background:#e6fff0; border-radius:6px; 
+             color:#0b7a3a; border:1px solid #bfe7c6; font-size:16px; font-weight:bold; }
+</style>
+</head>
+
+<body>
+<div class="wrap">
+  <h1>International Meditation Day — Online Group Meditation</h1>
+
+  <div id="lockMessage" class="lockbox"></div>
+
+  <div class="player" id="playerWrap">
+    <iframe id="ytplayer"
+      src="https://www.youtube-nocookie.com/embed/r1WuDMFKMpE?enablejsapi=1&rel=0&modestbranding=1"
+      allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+  </div>
+
+  <div class="info">
+    <div><strong>Required Watch Time:</strong> 1369 Seconds</div>
+    <div class="timer" id="timerDisplay">00:1369</div>
+
+    <div style="margin-top:12px;">
+      <label><strong>Your Registration ID</strong></label><br>
+      <input type="text" id="regid" placeholder="GSY2025-XXXXXX" disabled />
+    </div>
+
+    <div style="margin-top:12px;">
+      <button id="submitBtn" disabled>Submit Completion</button>
+    </div>
+
+    <div id="result" class="success" style="display:none;"></div>
+  </div>
+</div>
+
+<script>
+// =============================
+// CONFIGURATION – CHANGE FOR TESTING
+// =============================
+const EVENT_YEAR  = 2025;
+const EVENT_MONTH = 11;   // December = 11 (0-based)
+const EVENT_DAY   = 21;    // 21 Jan 2025
+const EVENT_HOUR  = 11;   // 11 am
+const EVENT_MIN   = 00;   // 00 minutes
+
+const REQUIRED_SECONDS = 1369;
+
+// =============================
+let unlockTime = new Date(EVENT_YEAR, EVENT_MONTH, EVENT_DAY, EVENT_HOUR, EVENT_MIN);
+let watchedSeconds = 0;
+let playing = false;
+let intervalTick = null;
+let submitted = localStorage.getItem("event_submitted") === "YES";
+
+// =============================
+// FORMATTED DATE FOR DISPLAY
+// =============================
+const weekday = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function formatFullDate(d){
+  return `${weekday[d.getDay()]}, ${String(d.getDate()).padStart(2,'0')} ${months[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+// =============================
+// INITIAL PAGE STATE
+// =============================
+const lockMsg = document.getElementById("lockMessage");
+lockMsg.innerHTML = `
+  ⏳ The video and submission will unlock on  
+  <b>${formatFullDate(unlockTime)} at ${unlockTime.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</b>.<br><br>
+  Please keep your Registration ID safe (GSY2025-XXXXXX).  
+  You must enter it twice: once here and once in the Event Completion Form.
+`;
+
+if (submitted) {
+  showAlreadySubmitted();
+}
+
+function showAlreadySubmitted() {
+  document.getElementById("playerWrap").style.opacity = "0.25";
+  document.getElementById("playerWrap").style.pointerEvents = "none";
+  document.getElementById("regid").disabled = true;
+  document.getElementById("submitBtn").disabled = true;
+  document.getElementById("result").style.display = "block";
+  document.getElementById("result").textContent =
+    "✔ You have already submitted your participation. Thank you.";
+}
+
+// =============================
+// YOUTUBE API
+// =============================
+let tag = document.createElement('script');
+tag.src = "https://www.youtube.com/iframe_api";
+document.head.appendChild(tag);
+
+let player;
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player('ytplayer', {
+    events: { 'onStateChange': onPlayerStateChange }
+  });
+}
+
+function onPlayerStateChange(e) {
+  if (e.data === 1) startCounting();
+  else stopCounting();
+}
+
+// =============================
+// TIMER
+// =============================
+function startCounting() {
+  if (playing) return;
+  playing = true;
+
+  intervalTick = setInterval(() => {
+    watchedSeconds++;
+    updateTimer();
+    if (watchedSeconds >= REQUIRED_SECONDS) {
+      enableSubmission();
+      stopCounting();
+    }
+  }, 1000);
+}
+
+function stopCounting() {
+  playing = false;
+  clearInterval(intervalTick);
+}
+
+function updateTimer() {
+  const remain = Math.max(0, REQUIRED_SECONDS - watchedSeconds);
+  const mm = String(Math.floor(remain / 60)).padStart(2,'0');
+  const ss = String(remain % 60).padStart(2,'0');
+  document.getElementById('timerDisplay').textContent = `${mm}:${ss}`;
+}
+
+function enableSubmission() {
+  document.getElementById("submitBtn").disabled = false;
+  document.getElementById("result").style.display = "block";
+  document.getElementById("result").textContent = "1369 seconds completed. You may submit now.";
+}
+
+// =============================
+// UNLOCK CHECK
+// =============================
+function checkUnlock() {
+  let now = new Date();
+  if (now >= unlockTime && !submitted) {
+    unlockPage();
+  }
+}
+
+function unlockPage() {
+  lockMsg.style.display = "none";
+  document.getElementById("playerWrap").style.opacity = "1";
+  document.getElementById("playerWrap").style.pointerEvents = "auto";
+  document.getElementById("regid").disabled = false;
+}
+
+setInterval(checkUnlock, 1000);
+
+// =============================
+// GOOGLE FORM PREFILL
+// =============================
+function getPrefillURL(regID) {
+  return "https://docs.google.com/forms/d/e/1FAIpQLSdWArsVRMeGS-uT5KuhYTUExa1mjk5uS25nd-13F2QCsotcaw/viewform"
+       + "?usp=pp_url&entry.1776124627=" + encodeURIComponent(regID);
+}
+
+// =============================
+// SUBMIT BUTTON
+// =============================
+document.getElementById("submitBtn").addEventListener("click", function() {
+  if (submitted) return;
+
+  const regID = document.getElementById("regid").value.trim();
+  if (!regID) return alert("Please enter your Registration ID");
+  if (!/^GSY2025-/.test(regID)) return alert("Invalid Registration ID");
+
+  localStorage.setItem("event_submitted", "YES");
+  submitted = true;
+
+  showAlreadySubmitted();
+
+  window.location.href = getPrefillURL(regID);
+});
+
+</script>
+
+<!-- TERMS & CONDITIONS SECTION -->
+<section id="terms-section" style="margin:30px 0;">
+  <div style="
+    background:#ffffff;
+    border-radius:12px;
+    padding:18px;
+    box-shadow:0 2px 8px rgba(0,0,0,0.08);
+    font-size:15px;
+    line-height:1.6;
+  ">
+
+    <h3 style="margin-top:0;color:#b22;text-align:center;">
+      Terms & Conditions for Participants
+    </h3>
+
+    <!-- SHORT SUMMARY -->
+    <p>
+      Participation is allowed only for registered participants who have paid
+      the donation. Event access, timer tracking, and certificate issuance are
+      strictly monitored. Please read the full terms carefully.
+    </p>
+
+    <!-- READ MORE BUTTON -->
+    <button onclick="toggleTerms()" style="
+      background:#b22;
+      color:#fff;
+      border:none;
+      padding:8px 14px;
+      border-radius:6px;
+      cursor:pointer;
+      font-size:14px;
+    ">
+      Read More
+    </button>
+
+    <!-- FULL TERMS (HIDDEN INITIALLY) -->
+    <div id="full-terms" style="display:none;margin-top:16px;">
+
+      <!-- ENGLISH -->
+      <h4>📌 English</h4>
+      <p>
+        Thank you for participating in the Meditation for World Peace – World Record Event.
+      </p>
+      <ul>
+        <li>Only participants who have registered and paid a donation of Rs.99 are eligible to participate.</li>
+        <li>A Registration ID has been sent to your Email ID and WhatsApp. You must enter it twice on the event day.</li>
+        <li>The event will be held on Sunday, 21st December 2025 at 11:00 AM IST.</li>
+        <li>The event link will be shared only on the event day.</li>
+        <li>The YouTube video will remain locked until exactly 11:00 AM IST.</li>
+        <li>You must click the Play button to start the video.</li>
+        <li>A timer will track your actual participation time.</li>
+        <li>If you move to another page, the video may continue playing, but the timer will pause.</li>
+        <li>You can submit your Registration ID only after the timer completes.</li>
+        <li>If the video ends before the timer finishes, replay the video until the timer completes.</li>
+        <li>The Registration ID format is <strong>GSY2025-XXXXXX</strong>.</li>
+        <li>After successful participation, the e-certificate will be sent via Email and WhatsApp.</li>
+        <li>Multiple participation in the same event is not allowed.</li>
+      </ul>
+
+      <p>
+        In case of any technical issue from our side and if you do not receive your
+        e-certificate, please contact us:
+        <br>
+        <strong>Tamil:</strong> 9677162580 / 8248579145<br>
+        <strong>English:</strong> 7305403416 / 7812857894<br>
+        <strong>Hindi:</strong> 7603889674
+      </p>
+
+      <hr>
+
+      <!-- TAMIL -->
+      <h4>📌 தமிழ்</h4>
+      <p>
+        உலக அமைதிக்கான தியானம் – உலக சாதனை நிகழ்வில் பங்கேற்றதற்கு நன்றி.
+      </p>
+      <ul>
+        <li>ரூ.99 நன்கொடை செலுத்தி பதிவு செய்தவர்களுக்கு மட்டுமே பங்கேற்பு அனுமதி.</li>
+        <li>உங்கள் பதிவு எண் Email மற்றும் WhatsApp மூலம் அனுப்பப்பட்டுள்ளது.</li>
+        <li>நிகழ்வு நாள்: ஞாயிறு, 21 டிசம்பர் 2025 | நேரம்: காலை 11:00 (IST).</li>
+        <li>நிகழ்வு லிங்க் நிகழ்வு நாளில் மட்டுமே வழங்கப்படும்.</li>
+        <li>YouTube வீடியோ காலை 11:00 மணி வரை lock செய்யப்பட்டிருக்கும்.</li>
+        <li>Play பட்டனை அழுத்திய பிறகே வீடியோ தொடங்கும்.</li>
+        <li>Timer உங்கள் பங்கேற்பு நேரத்தை கணக்கிடும்.</li>
+        <li>வேறு பக்கத்திற்கு சென்றால் Timer நிறுத்தப்படும்.</li>
+        <li>Timer முடிந்த பிறகே பதிவு எண்ணை உள்ளிட முடியும்.</li>
+        <li>வீடியோ முடிந்தாலும் Timer முடியவில்லை என்றால் மீண்டும் வீடியோவை இயக்கவும்.</li>
+        <li>பதிவு எண் வடிவம்: <strong>GSY2025-XXXXXX</strong>.</li>
+        <li>நிகழ்வு முடிந்ததும் சான்றிதழ் Email மற்றும் WhatsApp மூலம் அனுப்பப்படும்.</li>
+        <li>ஒரே நிகழ்வில் மீண்டும் பங்கேற்க முடியாது.</li>
+      </ul>
+
+      <hr>
+
+      <!-- HINDI -->
+      <h4>📌 हिंदी</h4>
+      <p>
+        विश्व शांति ध्यान – विश्व रिकॉर्ड कार्यक्रम में भाग लेने के लिए धन्यवाद।
+      </p>
+      <ul>
+        <li>केवल ₹99 दान के साथ पंजीकरण करने वाले प्रतिभागी ही भाग ले सकते हैं।</li>
+        <li>पंजीकरण ID Email और WhatsApp पर भेजी गई है।</li>
+        <li>कार्यक्रम: रविवार, 21 दिसंबर 2025 | समय: 11:00 AM IST।</li>
+        <li>कार्यक्रम लिंक केवल कार्यक्रम के दिन भेजा जाएगा।</li>
+        <li>YouTube वीडियो 11:00 AM तक लॉक रहेगा।</li>
+        <li>Play बटन दबाने पर ही वीडियो शुरू होगा।</li>
+        <li>Timer आपकी भागीदारी का समय मापेगा।</li>
+        <li>अन्य पेज पर जाने पर Timer रुक जाएगा।</li>
+        <li>Timer पूरा होने पर ही पंजीकरण ID दर्ज कर सकते हैं।</li>
+        <li>यदि वीडियो समाप्त हो जाए और Timer बाकी हो, तो वीडियो दोबारा चलाएं।</li>
+        <li>पंजीकरण ID प्रारूप: <strong>GSY2025-XXXXXX</strong>.</li>
+        <li>सफल भागीदारी के बाद प्रमाण पत्र Email और WhatsApp पर भेजा जाएगा।</li>
+        <li>एक ही कार्यक्रम में दोबारा भाग नहीं ले सकते।</li>
+      </ul>
+
+    </div>
+  </div>
+</section>
+
+<script>
+function toggleTerms() {
+  const terms = document.getElementById("full-terms");
+  if (terms.style.display === "none") {
+    terms.style.display = "block";
+  } else {
+    terms.style.display = "none";
+  }
+}
+</script>
+
+  
+</body>
+</html>
