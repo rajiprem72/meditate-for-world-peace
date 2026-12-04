@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -157,12 +156,6 @@ button:disabled {
 
 <body>
 
-<!-- Hidden Google Apps Script bridge. Keep this URL in sync with your deployed Web App. -->
-<iframe id="appsScriptBridge"
-        src="https://script.google.com/macros/s/AKfycbwsqRjQoifrHBuFEVkHQGJPPUFFzjhgp6YvyYd7nZg2_ljJLS3_IXMZ3bahaR87-m6J/exec"
-        title="Secure registration connection" aria-hidden="true"
-        style="display:none;width:0;height:0;border:0"></iframe>
-
 <div class="container">
 
     <h1>🌍 Meditate for World Peace</h1>
@@ -265,134 +258,13 @@ button:disabled {
 </div>
 
 <script>
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwsqRjQoifrHBuFEVkHQGJPPUFFzjhgp6YvyYd7nZg2_ljJLS3_IXMZ3bahaR87-m6J/exec";
 
 const form = document.getElementById("registrationForm");
 const submitBtn = document.getElementById("submitBtn");
-const bridgeFrame = document.getElementById("appsScriptBridge");
-
-const bridgeRequests = new Map();
-let bridgeReady = false;
-
-
-async function bridgeRequest(action, data) {
-
-    // Wait up to 90 seconds for the Apps Script bridge.
-    if (!bridgeReady || !bridgeFrame.contentWindow) {
-
-        await new Promise((resolve, reject) => {
-
-            const startTime = Date.now();
-
-            const waitTimer = setInterval(() => {
-
-                if (bridgeReady && bridgeFrame.contentWindow) {
-                    clearInterval(waitTimer);
-                    resolve();
-                    return;
-                }
-
-                if (Date.now() - startTime >= 90000) {
-                    clearInterval(waitTimer);
-                    reject(new Error(
-                        "Apps Script connection failed after 90 seconds. Please reload the page."
-                    ));
-                }
-
-            }, 250);
-        });
-    }
-
-    // Send the request after the bridge is ready.
-    return new Promise((resolve, reject) => {
-
-        const requestId =
-            "req-" + Date.now() + "-" +
-            Math.random().toString(36).slice(2);
-
-        const timeout = setTimeout(() => {
-            bridgeRequests.delete(requestId);
-            reject(new Error(
-                "The registration server did not respond. Please try again."
-            ));
-        }, 45000);
-
-        bridgeRequests.set(requestId, {
-            resolve: resolve,
-            reject: reject,
-            timeout: timeout
-        });
-
-        bridgeFrame.contentWindow.postMessage({
-            requestId: requestId,
-            action: action,
-            data: data
-        }, "*");
-    });
-}
-
-window.addEventListener("message", function(event) {
-    if (event.source !== bridgeFrame.contentWindow) return;
-
-    if (event.data && event.data.type === "GSY_BRIDGE_READY") {
-        bridgeReady = true;
-        return;
-    }
-
-    const message = event.data || {};
-    if (!message.requestId || !bridgeRequests.has(message.requestId)) return;
-
-    const pending = bridgeRequests.get(message.requestId);
-    clearTimeout(pending.timeout);
-    bridgeRequests.delete(message.requestId);
-
-    if (message.ok) pending.resolve(message.result);
-    else pending.reject(new Error(message.error || "Registration server error."));
-});
-
-function pingAppsScriptBridge() {
-    if (!bridgeFrame.contentWindow) return;
-    bridgeFrame.contentWindow.postMessage({ type: "GSY_BRIDGE_PING" }, "*");
-}
-
-// Start the handshake when the iframe has completed its initial navigation.
-// Apps Script may take longer than a few seconds to redirect and initialise.
-let bridgeHandshakeAttempts = 0;
-let bridgeHandshakeTimer = null;
-
-function startBridgeHandshake() {
-    pingAppsScriptBridge();
-    if (bridgeHandshakeTimer) clearInterval(bridgeHandshakeTimer);
-
-    // Retry for up to 90 seconds. Do not clear bridgeReady on later load events:
-    // doing so can undo a successful handshake during Apps Script redirects.
-    bridgeHandshakeTimer = setInterval(function() {
-        if (bridgeReady) {
-            clearInterval(bridgeHandshakeTimer);
-            bridgeHandshakeTimer = null;
-            return;
-        }
-        bridgeHandshakeAttempts++;
-        if (bridgeHandshakeAttempts >= 90) {
-            clearInterval(bridgeHandshakeTimer);
-            bridgeHandshakeTimer = null;
-            showStatus(
-                "Could not connect to the registration server after 90 seconds. Please reload the page. If the problem continues, contact the organisers.",
-                "error"
-            );
-            return;
-        }
-        pingAppsScriptBridge();
-    }, 1000);
-}
-
-bridgeFrame.addEventListener("load", startBridgeHandshake);
-// Also start once immediately in case the iframe has already loaded.
-startBridgeHandshake();
 
 function updateParticipation() {
-
     const mode = document.getElementById("participation").value;
-
     const priceBox = document.getElementById("priceBox");
     const onlineInfo = document.getElementById("onlineInfo");
     const offlineInfo = document.getElementById("offlineInfo");
@@ -406,7 +278,6 @@ function updateParticipation() {
     }
 
     priceBox.style.display = "block";
-
     if (mode === "Online") {
         document.getElementById("price").innerText = "₹199";
         document.getElementById("priceDescription").innerText =
@@ -421,7 +292,7 @@ function updateParticipation() {
 function showStatus(message, type) {
     const status = document.getElementById("status");
     status.className = "status " + type;
-    status.innerHTML = message;
+    status.textContent = message;
     status.scrollIntoView({behavior: "smooth", block: "center"});
 }
 
@@ -438,6 +309,36 @@ function getFormData() {
     };
 }
 
+async function createPaymentLink(data) {
+    const response = await fetch(APPS_SCRIPT_URL, {
+        method: "POST",
+        headers: {
+            "Content-Type": "text/plain;charset=utf-8"
+        },
+        body: JSON.stringify({
+            action: "createPaymentLink",
+            data: data
+        })
+    });
+
+    if (!response.ok) {
+        throw new Error("Registration server returned HTTP " + response.status);
+    }
+
+    const result = await response.json();
+    if (!result || !result.success) {
+        throw new Error(result && result.message
+            ? result.message
+            : "Unable to create the Razorpay Payment Link.");
+    }
+
+    if (!result.paymentUrl || !/^https:\/\/[^\s]+$/i.test(result.paymentUrl)) {
+        throw new Error("The server did not return a valid Razorpay payment URL.");
+    }
+
+    return result;
+}
+
 form.addEventListener("submit", async function(e) {
     e.preventDefault();
     if (!form.reportValidity()) return;
@@ -449,128 +350,25 @@ form.addEventListener("submit", async function(e) {
     }
 
     submitBtn.disabled = true;
-    submitBtn.innerText = "Creating Payment Order...";
+    submitBtn.innerText = "Creating Secure Payment Link...";
 
     try {
-        const result = await bridgeRequest("createOrder", data);
-        if (!result || !result.success) {
-            throw new Error(result && result.message ? result.message : "Unable to create payment order.");
-        }
-        openRazorpay(result, data);
+        const result = await createPaymentLink(data);
+        showStatus(
+            "Your registration ID is " + result.registrationId +
+            ". Redirecting you to Razorpay's secure payment page...",
+            "success"
+        );
+
+        // Redirect to Razorpay-hosted Payment Link (no embedded Checkout.js).
+        window.location.assign(result.paymentUrl);
+
     } catch (error) {
         submitBtn.disabled = false;
         submitBtn.innerText = "Proceed to Payment";
-        showStatus("Registration error: " + escapeText(error.message), "error");
+        showStatus("Registration error: " + error.message, "error");
     }
 });
-
-function escapeText(value) {
-    return String(value).replace(/[&<>"']/g, function(c) {
-        return {"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c];
-    });
-}
-
-function openRazorpay(order, data) {
-
-    const options = {
-        key: order.keyId,
-        amount: order.amount,
-        currency: "INR",
-        name: "Global School of Yoga",
-        description: "Meditate for World Peace - " + data.participation,
-        order_id: order.orderId,
-
-        prefill: {
-            name: data.fullName,
-            email: data.email,
-            contact: data.mobile.replace(/[^0-9]/g, "")
-        },
-
-        notes: {
-            registration_id: order.registrationId,
-            participation: data.participation
-        },
-
-        theme: {
-            color: "#2b4c7e"
-        },
-
-        handler: function(response) {
-
-            submitBtn.innerText = "Verifying Payment...";
-
-            showStatus(
-                "Payment received by Razorpay. Verifying your payment...",
-                "success"
-            );
-
-            bridgeRequest("verifyPayment", {
-                registrationId: order.registrationId,
-                orderId: response.razorpay_order_id,
-                paymentId: response.razorpay_payment_id,
-                signature: response.razorpay_signature
-            }).then(function(result) {
-                if (result && result.success) {
-                    form.style.display = "none";
-                    showStatus(
-                        "<strong>Registration submitted successfully!</strong><br>" +
-                        "Registration ID: " + escapeText(order.registrationId) +
-                        "<br>Payment ID: " + escapeText(response.razorpay_payment_id) +
-                        "<br><br>" + escapeText(result.message || "Your payment has been verified.") +
-                        " Email and WhatsApp confirmation will follow after verification.",
-                        "success"
-                    );
-                } else {
-                    showStatus(
-                        "Payment was received but verification is pending. Please do not pay again. " +
-                        "Your Payment ID is " + escapeText(response.razorpay_payment_id) +
-                        ". Please contact the organisers if confirmation is delayed.",
-                        "success"
-                    );
-                    submitBtn.disabled = true;
-                }
-            }).catch(function(error) {
-                showStatus(
-                    "Payment was received. Verification is pending. Please do not pay again. " +
-                    "Payment ID: " + escapeText(response.razorpay_payment_id) +
-                    ". Please contact the organisers if confirmation is delayed.",
-                    "success"
-                );
-                submitBtn.disabled = true;
-            });
-
-        },
-
-        modal: {
-            ondismiss: function() {
-                submitBtn.disabled = false;
-                submitBtn.innerText = "Proceed to Payment";
-                showStatus(
-                    "Payment window closed. You may try again using the same registration details.",
-                    "error"
-                );
-            }
-        }
-    };
-
-    const checkout = new Razorpay(options);
-
-    checkout.on("payment.failed", function(response) {
-
-        submitBtn.disabled = false;
-        submitBtn.innerText = "Proceed to Payment";
-
-        showStatus(
-            "Payment unsuccessful: " +
-            (response.error.description || "Please try again."),
-            "error"
-        );
-
-    });
-
-    checkout.open();
-}
-
 </script>
 
 </body>
