@@ -42,7 +42,7 @@
 
     <div style="margin-top:12px;">
       <label><strong>Your Registration ID</strong></label><br>
-      <input type="text" id="regid" placeholder="MWP26-20261203-134917-D37DC3" disabled />
+      <input type="text" id="regid" placeholder="GSY-IMD2026-XXXX" disabled />
     </div>
 
     <div style="margin-top:12px;">
@@ -88,7 +88,7 @@ const lockMsg = document.getElementById("lockMessage");
 lockMsg.innerHTML = `
   ⏳ The video and submission will unlock on  
   <b>${formatFullDate(unlockTime)} at ${unlockTime.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</b>.<br><br>
-  Please keep your Registration ID safe (MWP26-20261203-134917-D37DC3).  
+  Please keep your Registration ID safe (GSY-IMD2026-XXXX).  
   You must enter it twice: once here and once in the Event Completion Form.
 `;
 
@@ -195,7 +195,7 @@ document.getElementById("submitBtn").addEventListener("click", function() {
 
   const regID = document.getElementById("regid").value.trim();
   if (!regID) return alert("Please enter your Registration ID");
-  if (!/^MWP26-20261203-134917-D37DC3-/.test(regID)) return alert("Invalid Registration ID");
+  if (!/^GSY-IMD2026-/.test(regID)) return alert("Invalid Registration ID");
 
   localStorage.setItem("event_submitted", "YES");
   submitted = true;
@@ -261,7 +261,7 @@ document.getElementById("submitBtn").addEventListener("click", function() {
         <li>If you move to another page, the video may continue playing, but the timer will pause.</li>
         <li>You can submit your Registration ID only after the timer completes.</li>
         <li>If the video ends before the timer finishes, replay the video until the timer completes.</li>
-        <li>The Registration ID format is <strong>MWP26-20261203-134917-D37DC3</strong>.</li>
+        <li>The Registration ID format is <strong>GSY-IMD2026-XXXX</strong>.</li>
         <li>After successful participation, the e-certificate will be sent via Email and WhatsApp.</li>
         <li>Multiple participation in the same event is not allowed.</li>
       </ul>
@@ -293,7 +293,7 @@ document.getElementById("submitBtn").addEventListener("click", function() {
         <li>வேறு பக்கத்திற்கு சென்றால் Timer நிறுத்தப்படும்.</li>
         <li>Timer முடிந்த பிறகே பதிவு எண்ணை உள்ளிட முடியும்.</li>
         <li>வீடியோ முடிந்தாலும் Timer முடியவில்லை என்றால் மீண்டும் வீடியோவை இயக்கவும்.</li>
-        <li>பதிவு எண் வடிவம்: <strong> MWP26-20261203-134917-D37DC3</strong>.</li>
+        <li>பதிவு எண் வடிவம்: <strong> GSY-IMD2026-XXXX</strong>.</li>
         <li>நிகழ்வு முடிந்ததும் சான்றிதழ் Email மற்றும் WhatsApp மூலம் அனுப்பப்படும்.</li>
         <li>ஒரே நிகழ்வில் மீண்டும் பங்கேற்க முடியாது.</li>
       </ul>
@@ -316,7 +316,7 @@ document.getElementById("submitBtn").addEventListener("click", function() {
         <li>अन्य पेज पर जाने पर Timer रुक जाएगा।</li>
         <li>Timer पूरा होने पर ही पंजीकरण ID दर्ज कर सकते हैं।</li>
         <li>यदि वीडियो समाप्त हो जाए और Timer बाकी हो, तो वीडियो दोबारा चलाएं।</li>
-        <li>पंजीकरण ID प्रारूप: <strong>MWP26-20261203-134917-D37DC3</strong>.</li>
+        <li>पंजीकरण ID प्रारूप: <strong>GSY-IMD2026-XXXX</strong>.</li>
         <li>सफल भागीदारी के बाद प्रमाण पत्र Email और WhatsApp पर भेजा जाएगा।</li>
         <li>एक ही कार्यक्रम में दोबारा भाग नहीं ले सकते।</li>
       </ul>
