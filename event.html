@@ -516,6 +516,18 @@ function toggleTerms() {
 }
 </script>
 
-  
+<iframe name="certificateFrame"
+        id="certificateFrame"
+        style="display:none;"></iframe>
+
+<form id="certificateForm"
+      method="POST"
+      target="certificateFrame"
+      action="https://script.google.com/macros/s/AKfycbwt5eWaN4Fj1tPinve9j65fmitC6hMNe0uRMwBuB_t4sS5qDwaZ4FcM4_KT6OIN4r0YIA/exec">
+
+  <input type="hidden" name="action" value="issueCertificate">
+  <input type="hidden" name="registrationId" id="serverRegistrationId">
+
+</form>  
 </body>
 </html>
