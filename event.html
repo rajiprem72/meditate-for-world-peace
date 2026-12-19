@@ -40,7 +40,7 @@
 
   <div class="info">
     <div><strong>Required Watch Time:</strong> 1055 Seconds (17:35)</div>
-    <div class="timer" id="timerDisplay">00:1369</div>
+    <div class="timer" id="timerDisplay">17:35</div>
 
     <div style="margin-top:12px;">
       <label><strong>Your Registration ID</strong></label><br>
@@ -61,9 +61,9 @@
 // =============================
 const EVENT_YEAR  = 2026;
 const EVENT_MONTH = 11;   // December = 11 (0-based)
-const EVENT_DAY   = 19;    // 21 Jan 2025
+const EVENT_DAY   = 27;    // Sunday, 27 December 2026
 const EVENT_HOUR  = 11;   // 11 am
-const EVENT_MIN   = 08;   // 00 minutes
+const EVENT_MIN   = 0;    // 00 minutes
 
 const REQUIRED_SECONDS = 1055;
 
@@ -72,7 +72,8 @@ let unlockTime = new Date(EVENT_YEAR, EVENT_MONTH, EVENT_DAY, EVENT_HOUR, EVENT_
 let watchedSeconds = 0;
 let playing = false;
 let intervalTick = null;
-let submitted = localStorage.getItem("event_submitted") === "YES";
+let submitted = false;
+let certificateRequestInProgress = false;
 
 // =============================
 // FORMATTED DATE FOR DISPLAY
@@ -105,7 +106,7 @@ function showAlreadySubmitted() {
   document.getElementById("submitBtn").disabled = true;
   document.getElementById("result").style.display = "block";
   document.getElementById("result").textContent =
-    "✔ You have already submitted your participation. Thank you.";
+    "✔ Your certificate request has already been completed on this device. Thank you.";
 }
 
 // =============================
@@ -159,7 +160,7 @@ function updateTimer() {
 function enableSubmission() {
   document.getElementById("submitBtn").disabled = false;
   document.getElementById("result").style.display = "block";
-  document.getElementById("result").textContent = "1369 seconds completed. You may submit now.";
+  document.getElementById("result").textContent = "1055 seconds completed. You may submit now.";
 }
 
 // =============================
@@ -182,29 +183,73 @@ function unlockPage() {
 setInterval(checkUnlock, 1000);
 
 // =============================
-// GOOGLE FORM PREFILL
 // =============================
-function getPrefillURL(regID) {
-  return "https://docs.google.com/forms/d/e/1FAIpQLSdWArsVRMeGS-uT5KuhYTUExa1mjk5uS25nd-13F2QCsotcaw/viewform"
-       + "?usp=pp_url&entry.1776124627=" + encodeURIComponent(regID);
+// CERTIFICATE REQUEST TO APPS SCRIPT
+// =============================
+const certificateFrame = document.getElementById("certificateFrame");
+const certificateForm = document.getElementById("certificateForm");
+const resultBox = document.getElementById("result");
+const submitButton = document.getElementById("submitBtn");
+const registrationInput = document.getElementById("regid");
+
+function showCertificateMessage(message, isSuccess) {
+  resultBox.style.display = "block";
+  resultBox.textContent = message;
+  resultBox.style.background = isSuccess ? "#e6fff0" : "#fff3cd";
+  resultBox.style.color = isSuccess ? "#0b7a3a" : "#7a5200";
+  resultBox.style.borderColor = isSuccess ? "#bfe7c6" : "#ffdf80";
 }
+
+// Receive the result returned by the Apps Script hidden-iframe response.
+window.addEventListener("message", function(event) {
+  if (event.source !== certificateFrame.contentWindow) return;
+  if (!event.data || event.data.type !== "imd2026CertificateResult") return;
+
+  certificateRequestInProgress = false;
+  submitButton.disabled = false;
+
+  const response = event.data.result || {};
+  if (response.success) {
+    submitted = true;
+    const regID = registrationInput.value.trim();
+    localStorage.setItem("imd2026_certificate_submitted_" + regID, "YES");
+    registrationInput.disabled = true;
+    submitButton.disabled = true;
+    showCertificateMessage(response.message || "Your certificate has been sent to your registered email and WhatsApp.", true);
+  } else {
+    showCertificateMessage(response.message || "We could not process your certificate request. Please check your Registration ID and payment status, then try again.", false);
+  }
+});
 
 // =============================
 // SUBMIT BUTTON
 // =============================
-document.getElementById("submitBtn").addEventListener("click", function() {
-  if (submitted) return;
+submitButton.addEventListener("click", function() {
+  if (submitted || certificateRequestInProgress) return;
 
-  const regID = document.getElementById("regid").value.trim();
-  if (!regID) return alert("Please enter your Registration ID");
-  if (!/^GSY-IMD2026-/.test(regID)) return alert("Invalid Registration ID");
+  if (watchedSeconds < REQUIRED_SECONDS) {
+    return alert("Please complete the required 17 minutes and 35 seconds of meditation before submitting.");
+  }
 
-  localStorage.setItem("event_submitted", "YES");
-  submitted = true;
+  const regID = registrationInput.value.trim();
+  if (!regID) return alert("Please enter your Registration ID.");
+  if (!/^GSY-IMD2026-\d{4,}$/.test(regID)) {
+    return alert("Invalid Registration ID. Expected format: GSY-IMD2026-XXXX.");
+  }
 
-  showAlreadySubmitted();
+  if (localStorage.getItem("imd2026_certificate_submitted_" + regID) === "YES") {
+    submitted = true;
+    showAlreadySubmitted();
+    return;
+  }
 
-  window.location.href = getPrefillURL(regID);
+  document.getElementById("serverRegistrationId").value = regID;
+  certificateRequestInProgress = true;
+  submitButton.disabled = true;
+  showCertificateMessage("Verifying your registration and payment. Please wait; do not close this page.", false);
+
+  // Sends action=issueCertificate and registrationId to the deployed Apps Script.
+  certificateForm.submit();
 });
 
 </script>
@@ -271,7 +316,7 @@ document.getElementById("submitBtn").addEventListener("click", function() {
       <strong>Rules & Instructions:</strong>
       <ul>
         <li>A unique Registration ID will be sent to your registered Email ID and WhatsApp number.</li>
-        <li>You must enter your Registration ID twice on the event day for verification and participation.</li>
+        <li>After completing the required participation time, enter your Registration ID on this page. Your registration and payment will be verified automatically.</li>
         <li>The event participation link will be shared again on the event day.</li>
         <li>The YouTube video will remain locked until exactly 11:00 AM IST.</li>
         <li>You must click the Play button to begin your participation.</li>
@@ -348,7 +393,7 @@ document.getElementById("submitBtn").addEventListener("click", function() {
       <strong>விதிமுறைகள் மற்றும் வழிமுறைகள்:</strong>
       <ul>
         <li>உங்களுக்கான தனிப்பட்ட பதிவு எண் (Registration ID), நீங்கள் பதிவு செய்த மின்னஞ்சல் முகவரி மற்றும் WhatsApp எண்ணிற்கு அனுப்பப்படும்.</li>
-        <li>நிகழ்வு நடைபெறும் நாளில் சரிபார்ப்பு மற்றும் பங்கேற்பிற்காக உங்கள் பதிவு எண்ணை இரண்டு முறை உள்ளிட வேண்டும்.</li>
+        <li>தேவையான பங்கேற்பு நேரத்தை முடித்த பிறகு, இந்தப் பக்கத்தில் உங்கள் பதிவு எண்ணை உள்ளிடவும். உங்கள் பதிவு மற்றும் கட்டணம் தானாகவே சரிபார்க்கப்படும்.</li>
         <li>நிகழ்விற்கான இணைப்பு (Event Link) நிகழ்வு நாளில் மீண்டும் பகிரப்படும்.</li>
         <li>YouTube வீடியோ சரியாக காலை 11:00 மணி வரை பூட்டப்பட்டிருக்கும். அதற்குப் பிறகே வீடியோவைப் பார்க்க முடியும்.</li>
         <li>வீடியோவைத் தொடங்க Play பொத்தானை அழுத்த வேண்டும்.</li>
@@ -428,7 +473,7 @@ document.getElementById("submitBtn").addEventListener("click", function() {
       <strong>नियम एवं निर्देश:</strong>
       <ul>
         <li>आपकी विशिष्ट पंजीकरण ID आपके पंजीकृत Email ID और WhatsApp नंबर पर भेजी जाएगी।</li>
-        <li>कार्यक्रम के दिन सत्यापन और भागीदारी के लिए आपको अपनी पंजीकरण ID दो बार दर्ज करनी होगी।</li>
+        <li>निर्धारित भागीदारी समय पूरा करने के बाद इस पेज पर अपनी पंजीकरण ID दर्ज करें। आपके पंजीकरण और भुगतान का सत्यापन अपने आप किया जाएगा।</li>
         <li>कार्यक्रम का लिंक कार्यक्रम वाले दिन दोबारा साझा किया जाएगा।</li>
         <li>YouTube वीडियो ठीक सुबह 11:00 बजे तक लॉक रहेगा। इसके बाद ही वीडियो उपलब्ध होगा।</li>
         <li>वीडियो शुरू करने के लिए आपको Play बटन पर क्लिक करना होगा।</li>
@@ -501,17 +546,6 @@ function toggleTerms() {
   } else {
     terms.style.display = "none";
     btn.innerText = "Read More";
-  }
-}
-</script>
-
-<script>
-function toggleTerms() {
-  const terms = document.getElementById("full-terms");
-  if (terms.style.display === "none") {
-    terms.style.display = "block";
-  } else {
-    terms.style.display = "none";
   }
 }
 </script>
