@@ -55,6 +55,20 @@
   </div>
 </div>
 
+<!-- Certificate response frame and form must exist before the JavaScript uses them. -->
+<iframe name="certificateFrame"
+        id="certificateFrame"
+        style="display:none;"></iframe>
+
+<form id="certificateForm"
+      method="POST"
+      target="certificateFrame"
+      action="https://script.google.com/macros/s/AKfycbwt5eWaN4Fj1tPinve9j65fmitC6hMNe0uRMwBuB_t4sS5qDwaZ4FcM4_KT6OIN4r0YIA/exec">
+
+  <input type="hidden" name="action" value="issueCertificate">
+  <input type="hidden" name="registrationId" id="serverRegistrationId">
+
+</form>  
 <script>
 // =============================
 // CONFIGURATION – CHANGE FOR TESTING
@@ -191,6 +205,7 @@ const certificateForm = document.getElementById("certificateForm");
 const resultBox = document.getElementById("result");
 const submitButton = document.getElementById("submitBtn");
 const registrationInput = document.getElementById("regid");
+let certificateResponseTimer = null;
 
 function showCertificateMessage(message, isSuccess) {
   resultBox.style.display = "block";
@@ -200,30 +215,37 @@ function showCertificateMessage(message, isSuccess) {
   resultBox.style.borderColor = isSuccess ? "#bfe7c6" : "#ffdf80";
 }
 
-// Receive the result returned by the Apps Script hidden-iframe response.
 window.addEventListener("message", function(event) {
   if (event.source !== certificateFrame.contentWindow) return;
   if (!event.data || event.data.type !== "imd2026CertificateResult") return;
 
-  certificateRequestInProgress = false;
-  submitButton.disabled = false;
+  if (certificateResponseTimer) {
+    clearTimeout(certificateResponseTimer);
+    certificateResponseTimer = null;
+  }
 
+  certificateRequestInProgress = false;
   const response = event.data.result || {};
+
   if (response.success) {
     submitted = true;
     const regID = registrationInput.value.trim();
     localStorage.setItem("imd2026_certificate_submitted_" + regID, "YES");
     registrationInput.disabled = true;
     submitButton.disabled = true;
-    showCertificateMessage(response.message || "Your certificate has been sent to your registered email and WhatsApp.", true);
+    showCertificateMessage(
+      response.message || "Your certificate has been sent to your registered email and WhatsApp.",
+      true
+    );
   } else {
-    showCertificateMessage(response.message || "We could not process your certificate request. Please check your Registration ID and payment status, then try again.", false);
+    submitButton.disabled = false;
+    showCertificateMessage(
+      response.message || "We could not process your request. Please check your Registration ID and payment status, then try again.",
+      false
+    );
   }
 });
 
-// =============================
-// SUBMIT BUTTON
-// =============================
 submitButton.addEventListener("click", function() {
   if (submitted || certificateRequestInProgress) return;
 
@@ -233,6 +255,7 @@ submitButton.addEventListener("click", function() {
 
   const regID = registrationInput.value.trim();
   if (!regID) return alert("Please enter your Registration ID.");
+
   if (!/^GSY-IMD2026-\d{4,}$/.test(regID)) {
     return alert("Invalid Registration ID. Expected format: GSY-IMD2026-XXXX.");
   }
@@ -248,10 +271,26 @@ submitButton.addEventListener("click", function() {
   submitButton.disabled = true;
   showCertificateMessage("Verifying your registration and payment. Please wait; do not close this page.", false);
 
-  // Sends action=issueCertificate and registrationId to the deployed Apps Script.
-  certificateForm.submit();
-});
+  certificateResponseTimer = setTimeout(function() {
+    certificateRequestInProgress = false;
+    submitButton.disabled = false;
+    certificateResponseTimer = null;
+    showCertificateMessage(
+      "We did not receive a response from the certificate server. Please wait a moment and try again. If the issue continues, contact technical support. Do not submit repeatedly.",
+      false
+    );
+  }, 45000);
 
+  try {
+    certificateForm.submit();
+  } catch (err) {
+    if (certificateResponseTimer) clearTimeout(certificateResponseTimer);
+    certificateResponseTimer = null;
+    certificateRequestInProgress = false;
+    submitButton.disabled = false;
+    showCertificateMessage("Unable to contact the certificate server. Please refresh the page and try again.", false);
+  }
+});
 </script>
 
 
@@ -550,18 +589,6 @@ function toggleTerms() {
 }
 </script>
 
-<iframe name="certificateFrame"
-        id="certificateFrame"
-        style="display:none;"></iframe>
 
-<form id="certificateForm"
-      method="POST"
-      target="certificateFrame"
-      action="https://script.google.com/macros/s/AKfycbwt5eWaN4Fj1tPinve9j65fmitC6hMNe0uRMwBuB_t4sS5qDwaZ4FcM4_KT6OIN4r0YIA/exec">
-
-  <input type="hidden" name="action" value="issueCertificate">
-  <input type="hidden" name="registrationId" id="serverRegistrationId">
-
-</form>  
 </body>
 </html>
