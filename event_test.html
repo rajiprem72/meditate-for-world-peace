@@ -40,8 +40,8 @@
   </div>
 <!--1055 Seconds (17:35)   -->
   <div class="info">
-    <div><strong>Required Watch Time:</strong> 20 Seconds (17:35)</div>
-    <div class="timer" id="timerDisplay">20</div>
+    <div><strong>Required Watch Time:</strong> 21 Seconds (00:21)</div>
+    <div class="timer" id="timerDisplay">00:21</div>
 
     <div style="margin-top:12px;">
       <label><strong>Your Registration ID</strong></label><br>
@@ -175,7 +175,7 @@ function updateTimer() {
 function enableSubmission() {
   document.getElementById("submitBtn").disabled = false;
   document.getElementById("result").style.display = "block";
-  document.getElementById("result").textContent = "1055 seconds completed. You may submit now.";
+  document.getElementById("result").textContent = "21 seconds completed. You may submit now.";
 }
 
 // =============================
@@ -217,6 +217,9 @@ function showCertificateMessage(message, isSuccess) {
 }
 
 window.addEventListener("message", function(event) {
+  // Apps Script may redirect the iframe response to a googleusercontent.com
+  // origin. The iframe WindowProxy remains the same; accept only this frame
+  // and the expected response type.
   if (event.source !== certificateFrame.contentWindow) return;
   if (!event.data || event.data.type !== "imd2026CertificateResult") return;
 
@@ -251,7 +254,7 @@ submitButton.addEventListener("click", function() {
   if (submitted || certificateRequestInProgress) return;
 
   if (watchedSeconds < REQUIRED_SECONDS) {
-    return alert("Please complete the required 17 minutes and 35 seconds of meditation before submitting.");
+    return alert("Please complete the required 21 seconds of meditation before submitting.");
   }
 
   const regID = registrationInput.value.trim();
