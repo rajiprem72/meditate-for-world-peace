@@ -80,7 +80,7 @@ const EVENT_DAY   = 20;    // Sunday, 27 December 2026
 const EVENT_HOUR  = 6;   // 11 am
 const EVENT_MIN   = 25;    // 00 minutes
 //const REQUIRED_SECONDS = 1055;
-const REQUIRED_SECONDS = 21;
+const REQUIRED_SECONDS = 18;
 
 // =============================
 let unlockTime = new Date(EVENT_YEAR, EVENT_MONTH, EVENT_DAY, EVENT_HOUR, EVENT_MIN);
@@ -254,7 +254,7 @@ submitButton.addEventListener("click", function() {
   if (submitted || certificateRequestInProgress) return;
 
   if (watchedSeconds < REQUIRED_SECONDS) {
-    return alert("Please complete the required 21 seconds of meditation before submitting.");
+    return alert("Please complete the required 18 seconds of meditation before submitting.");
   }
 
   const regID = registrationInput.value.trim();
