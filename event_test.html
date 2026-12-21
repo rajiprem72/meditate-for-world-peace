@@ -56,20 +56,6 @@
   </div>
 </div>
 
-<!-- Certificate response frame and form must exist before the JavaScript uses them. -->
-<iframe name="certificateFrame"
-        id="certificateFrame"
-        style="display:none;"></iframe>
-
-<form id="certificateForm"
-      method="POST"
-      target="certificateFrame"
-      action="https://script.google.com/macros/s/AKfycbwt5eWaN4Fj1tPinve9j65fmitC6hMNe0uRMwBuB_t4sS5qDwaZ4FcM4_KT6OIN4r0YIA/exec">
-
-  <input type="hidden" name="action" value="issueCertificate">
-  <input type="hidden" name="registrationId" id="serverRegistrationId">
-
-</form>  
 <script>
 // =============================
 // CONFIGURATION – CHANGE FOR TESTING
@@ -201,12 +187,14 @@ setInterval(checkUnlock, 1000);
 // =============================
 // CERTIFICATE REQUEST TO APPS SCRIPT
 // =============================
-const certificateFrame = document.getElementById("certificateFrame");
-const certificateForm = document.getElementById("certificateForm");
+const APPS_SCRIPT_URL =
+  "https://script.google.com/macros/s/AKfycbwt5eWaN4Fj1tPinve9j65fmitC6hMNe0uRMwBuB_t4sS5qDwaZ4FcM4_KT6OIN4r0YIA/exec";
 const resultBox = document.getElementById("result");
 const submitButton = document.getElementById("submitBtn");
 const registrationInput = document.getElementById("regid");
 let certificateResponseTimer = null;
+let activeJsonpScript = null;
+let activeJsonpCallback = null;
 
 function showCertificateMessage(message, isSuccess) {
   resultBox.style.display = "block";
@@ -216,19 +204,27 @@ function showCertificateMessage(message, isSuccess) {
   resultBox.style.borderColor = isSuccess ? "#bfe7c6" : "#ffdf80";
 }
 
-window.addEventListener("message", function(event) {
-  if (event.source !== certificateFrame.contentWindow) return;
-  if (!event.data || event.data.type !== "imd2026CertificateResult") return;
-  // Ignore repeat postMessage calls from the Apps Script response page.
-  if (!certificateRequestInProgress) return;
-
-  if (certificateResponseTimer) { 
+function cleanupCertificateJsonp() {
+  if (certificateResponseTimer) {
     clearTimeout(certificateResponseTimer);
     certificateResponseTimer = null;
   }
+  if (activeJsonpScript) {
+    activeJsonpScript.remove();
+    activeJsonpScript = null;
+  }
+  if (activeJsonpCallback) {
+    try { delete window[activeJsonpCallback]; } catch (err) {
+      window[activeJsonpCallback] = undefined;
+    }
+    activeJsonpCallback = null;
+  }
+}
 
+function handleCertificateResponse(response) {
+  cleanupCertificateJsonp();
   certificateRequestInProgress = false;
-  const response = event.data.result || {};
+  response = response || {};
 
   if (response.code === "ALREADY_ISSUED") {
     submitted = true;
@@ -239,7 +235,6 @@ window.addEventListener("message", function(event) {
   }
 
   if (response.code === "INVALID_REGISTRATION_ID") {
-    // Keep both controls usable so the participant can correct the ID.
     registrationInput.disabled = false;
     submitButton.disabled = false;
     showCertificateMessage("Invalid Registration ID", false);
@@ -260,28 +255,69 @@ window.addEventListener("message", function(event) {
     return;
   }
 
-  // A pending delivery is not recorded as completed. The backend stores each
-  // channel's status and will retry only the channel that is still pending.
   registrationInput.disabled = false;
   submitButton.disabled = false;
   showCertificateMessage(
     response.message || "We could not complete the certificate request. Please contact Global School of Yoga.",
     false
   );
-});
+}
+
+function requestCertificateJsonp(regID) {
+  const callbackName = "imdCertificateCallback_" + Date.now() + "_" +
+    Math.floor(Math.random() * 1000000);
+
+  const script = document.createElement("script");
+  activeJsonpScript = script;
+  activeJsonpCallback = callbackName;
+
+  window[callbackName] = function(response) {
+    handleCertificateResponse(response);
+  };
+
+  const params = new URLSearchParams({
+    action: "issueCertificate",
+    registrationId: regID,
+    callback: callbackName
+  });
+
+  script.onerror = function() {
+    if (!certificateRequestInProgress) return;
+    cleanupCertificateJsonp();
+    certificateRequestInProgress = false;
+    submitButton.disabled = false;
+    showCertificateMessage(
+      "Unable to contact the certificate server. Please check your internet connection and try again.",
+      false
+    );
+  };
+
+  certificateResponseTimer = setTimeout(function() {
+    if (!certificateRequestInProgress) return;
+    cleanupCertificateJsonp();
+    certificateRequestInProgress = false;
+    submitButton.disabled = false;
+    showCertificateMessage(
+      "The certificate server has not responded yet. The request may still be processing. Please check your email and WhatsApp before trying again, or contact support.",
+      false
+    );
+  }, 60000);
+
+  script.src = APPS_SCRIPT_URL + "?" + params.toString();
+  document.head.appendChild(script);
+}
 
 submitButton.addEventListener("click", function() {
   if (submitted || certificateRequestInProgress) return;
+
   const confirmSubmission = confirm(
-  "Are you sure you want to submit your Registration ID and receive your participation certificate?\n\n" +
-  "IMPORTANT NOTE:\n" +
-  "Please verify that your Registration ID is correct before proceeding.\n" +
-  "If you enter an invalid Registration ID, you may have to watch the meditation video again from the beginning to receive your certificate."
-);
-if (!confirmSubmission) {
-  return;
-}
-  
+    "Are you sure you want to submit your Registration ID and receive your participation certificate?\\n\\n" +
+    "IMPORTANT NOTE:\\n" +
+    "Please verify that your Registration ID is correct before proceeding.\\n" +
+    "If you enter an invalid Registration ID, you may have to watch the meditation video again from the beginning to receive your certificate."
+  );
+  if (!confirmSubmission) return;
+
   if (watchedSeconds < REQUIRED_SECONDS) {
     return alert("Please complete the required 18 seconds of meditation before submitting.");
   }
@@ -289,41 +325,22 @@ if (!confirmSubmission) {
   const regID = registrationInput.value.trim();
   if (!regID) return alert("Please enter your Registration ID.");
 
- if (!/^GSY-IMD2026-\d{4,}$/.test(regID)) {
-  alert("Invalid Registration ID!\n\nPlease enter your correct IMD 2026 Registration ID.\n\nExpected format: GSY-IMD2026-0001");
-  registrationInput.focus();
-  return;
+  if (!/^GSY-IMD2026-\\d{4,}$/.test(regID)) {
+    alert("Invalid Registration ID!\\n\\nPlease enter your correct IMD 2026 Registration ID.\\n\\nExpected format: GSY-IMD2026-0001");
+    registrationInput.focus();
+    return;
   }
+
   if (localStorage.getItem("imd2026_certificate_submitted_" + regID) === "YES") {
     submitted = true;
     showAlreadySubmitted();
     return;
   }
 
-  document.getElementById("serverRegistrationId").value = regID;
   certificateRequestInProgress = true;
   submitButton.disabled = true;
   showCertificateMessage("Verifying your registration and payment. Please wait; do not close this page.", false);
-
-  certificateResponseTimer = setTimeout(function() {
-  certificateRequestInProgress = false;
-  submitButton.disabled = false;
-  certificateResponseTimer = null;
-
-  showCertificateMessage(
-    "We have not received a response from the certificate server yet. Please wait and check your email and WhatsApp before submitting again.",
-    false
-  );
-}, 60000);
-  try {
-    certificateForm.submit();
-  } catch (err) {
-    if (certificateResponseTimer) clearTimeout(certificateResponseTimer);
-    certificateResponseTimer = null;
-    certificateRequestInProgress = false;
-    submitButton.disabled = false;
-    showCertificateMessage("Unable to contact the certificate server. Please refresh the page and try again.", false);
-  }
+  requestCertificateJsonp(regID);
 });
 </script>
 
