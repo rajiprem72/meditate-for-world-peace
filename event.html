@@ -31,13 +31,14 @@
   <div id="lockMessage" class="lockbox"></div>
 
   <div class="player" id="playerWrap">
+   <!-- https://www.youtube.com/embed/dkPYQskndVA?enablejsapi=1&playsinline=1&rel=0  --> 
    <iframe id="ytplayer"
   src="https://www.youtube.com/embed/dkPYQskndVA?enablejsapi=1&playsinline=1&rel=0"
   allow="autoplay; encrypted-media; picture-in-picture"
   allowfullscreen>
 </iframe>
   </div>
-
+<!--1055 Seconds (17:35)   -->
   <div class="info">
     <div><strong>Required Watch Time:</strong> 1055 Seconds (17:35)</div>
     <div class="timer" id="timerDisplay">17:35</div>
@@ -63,8 +64,7 @@ const EVENT_YEAR  = 2026;
 const EVENT_MONTH = 11;   // December = 11 (0-based)
 const EVENT_DAY   = 27;    // Sunday, 27 December 2026
 const EVENT_HOUR  = 11;   // 11 am
-const EVENT_MIN   = 0;    // 00 minutes
-
+const EVENT_MIN   = 00;    // 00 minutes
 const REQUIRED_SECONDS = 1055;
 
 // =============================
@@ -106,7 +106,7 @@ function showAlreadySubmitted() {
   document.getElementById("submitBtn").disabled = true;
   document.getElementById("result").style.display = "block";
   document.getElementById("result").textContent =
-    "✔ Your certificate request has already been completed on this device. Thank you.";
+    "Already Participated- Certificate already issued";
 }
 
 // =============================
@@ -186,11 +186,14 @@ setInterval(checkUnlock, 1000);
 // =============================
 // CERTIFICATE REQUEST TO APPS SCRIPT
 // =============================
-const certificateFrame = document.getElementById("certificateFrame");
-const certificateForm = document.getElementById("certificateForm");
+const APPS_SCRIPT_URL =
+  "https://script.google.com/macros/s/AKfycbwt5eWaN4Fj1tPinve9j65fmitC6hMNe0uRMwBuB_t4sS5qDwaZ4FcM4_KT6OIN4r0YIA/exec";
 const resultBox = document.getElementById("result");
 const submitButton = document.getElementById("submitBtn");
 const registrationInput = document.getElementById("regid");
+let certificateResponseTimer = null;
+let activeJsonpScript = null;
+let activeJsonpCallback = null;
 
 function showCertificateMessage(message, isSuccess) {
   resultBox.style.display = "block";
@@ -200,41 +203,130 @@ function showCertificateMessage(message, isSuccess) {
   resultBox.style.borderColor = isSuccess ? "#bfe7c6" : "#ffdf80";
 }
 
-// Receive the result returned by the Apps Script hidden-iframe response.
-window.addEventListener("message", function(event) {
-  if (event.source !== certificateFrame.contentWindow) return;
-  if (!event.data || event.data.type !== "imd2026CertificateResult") return;
+function cleanupCertificateJsonp() {
+  if (certificateResponseTimer) {
+    clearTimeout(certificateResponseTimer);
+    certificateResponseTimer = null;
+  }
+  if (activeJsonpScript) {
+    activeJsonpScript.remove();
+    activeJsonpScript = null;
+  }
+  if (activeJsonpCallback) {
+    try { delete window[activeJsonpCallback]; } catch (err) {
+      window[activeJsonpCallback] = undefined;
+    }
+    activeJsonpCallback = null;
+  }
+}
 
+function handleCertificateResponse(response) {
+  cleanupCertificateJsonp();
   certificateRequestInProgress = false;
-  submitButton.disabled = false;
+  response = response || {};
 
-  const response = event.data.result || {};
-  if (response.success) {
+  if (response.code === "ALREADY_ISSUED") {
+    submitted = true;
+    registrationInput.disabled = true;
+    submitButton.disabled = true;
+    showCertificateMessage("Already Participated- Certificate already issued", false);
+    return;
+  }
+
+  if (response.code === "INVALID_REGISTRATION_ID") {
+    registrationInput.disabled = false;
+    submitButton.disabled = false;
+    showCertificateMessage("Invalid Registration ID", false);
+    registrationInput.focus();
+    return;
+  }
+
+  if (response.success && response.code === "SUCCESS") {
     submitted = true;
     const regID = registrationInput.value.trim();
     localStorage.setItem("imd2026_certificate_submitted_" + regID, "YES");
     registrationInput.disabled = true;
     submitButton.disabled = true;
-    showCertificateMessage(response.message || "Your certificate has been sent to your registered email and WhatsApp.", true);
-  } else {
-    showCertificateMessage(response.message || "We could not process your certificate request. Please check your Registration ID and payment status, then try again.", false);
+    showCertificateMessage(
+      "Thank you for Participating IMD2026, your Participation Certificate is sent via email and WhatsApp",
+      true
+    );
+    return;
   }
-});
 
-// =============================
-// SUBMIT BUTTON
-// =============================
+  registrationInput.disabled = false;
+  submitButton.disabled = false;
+  showCertificateMessage(
+    response.message || "We could not complete the certificate request. Please contact Global School of Yoga.",
+    false
+  );
+}
+
+function requestCertificateJsonp(regID) {
+  const callbackName = "imdCertificateCallback_" + Date.now() + "_" +
+    Math.floor(Math.random() * 1000000);
+
+  const script = document.createElement("script");
+  activeJsonpScript = script;
+  activeJsonpCallback = callbackName;
+
+  window[callbackName] = function(response) {
+    handleCertificateResponse(response);
+  };
+
+  const params = new URLSearchParams({
+    action: "issueCertificate",
+    registrationId: regID,
+    callback: callbackName
+  });
+
+  script.onerror = function() {
+    if (!certificateRequestInProgress) return;
+    cleanupCertificateJsonp();
+    certificateRequestInProgress = false;
+    submitButton.disabled = false;
+    showCertificateMessage(
+      "Unable to contact the certificate server. Please check your internet connection and try again.",
+      false
+    );
+  };
+
+  certificateResponseTimer = setTimeout(function() {
+    if (!certificateRequestInProgress) return;
+    cleanupCertificateJsonp();
+    certificateRequestInProgress = false;
+    submitButton.disabled = false;
+    showCertificateMessage(
+      "The certificate server has not responded yet. The request may still be processing. Please check your email and WhatsApp before trying again, or contact support.",
+      false
+    );
+  }, 60000);
+
+  script.src = APPS_SCRIPT_URL + "?" + params.toString();
+  document.head.appendChild(script);
+}
+
 submitButton.addEventListener("click", function() {
   if (submitted || certificateRequestInProgress) return;
 
+  const confirmSubmission = confirm(
+    "Are you sure you want to submit your Registration ID and receive your participation certificate?\n\n" +
+    "IMPORTANT NOTE:\n" +
+    "Please verify that your Registration ID is correct before proceeding.\n" 
+   );
+  if (!confirmSubmission) return;
+
   if (watchedSeconds < REQUIRED_SECONDS) {
-    return alert("Please complete the required 17 minutes and 35 seconds of meditation before submitting.");
+    return alert("Please complete the required 1055 seconds (17:35) of meditation before submitting.");
   }
 
   const regID = registrationInput.value.trim();
   if (!regID) return alert("Please enter your Registration ID.");
+
   if (!/^GSY-IMD2026-\d{4,}$/.test(regID)) {
-    return alert("Invalid Registration ID. Expected format: GSY-IMD2026-XXXX.");
+    alert("Invalid Registration ID!\n\nPlease enter your correct IMD 2026 Registration ID.\n\nExpected format: GSY-IMD2026-0001");
+    registrationInput.focus();
+    return;
   }
 
   if (localStorage.getItem("imd2026_certificate_submitted_" + regID) === "YES") {
@@ -243,15 +335,11 @@ submitButton.addEventListener("click", function() {
     return;
   }
 
-  document.getElementById("serverRegistrationId").value = regID;
   certificateRequestInProgress = true;
   submitButton.disabled = true;
   showCertificateMessage("Verifying your registration and payment. Please wait; do not close this page.", false);
-
-  // Sends action=issueCertificate and registrationId to the deployed Apps Script.
-  certificateForm.submit();
+  requestCertificateJsonp(regID);
 });
-
 </script>
 
 
@@ -550,18 +638,6 @@ function toggleTerms() {
 }
 </script>
 
-<iframe name="certificateFrame"
-        id="certificateFrame"
-        style="display:none;"></iframe>
 
-<form id="certificateForm"
-      method="POST"
-      target="certificateFrame"
-      action="https://script.google.com/macros/s/AKfycbwt5eWaN4Fj1tPinve9j65fmitC6hMNe0uRMwBuB_t4sS5qDwaZ4FcM4_KT6OIN4r0YIA/exec">
-
-  <input type="hidden" name="action" value="issueCertificate">
-  <input type="hidden" name="registrationId" id="serverRegistrationId">
-
-</form>  
 </body>
 </html>
