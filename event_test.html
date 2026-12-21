@@ -325,7 +325,7 @@ submitButton.addEventListener("click", function() {
   const regID = registrationInput.value.trim();
   if (!regID) return alert("Please enter your Registration ID.");
 
-  if (!/^GSY-IMD2026-\\d{4,}$/.test(regID)) {
+  if (!/^GSY-IMD2026-\d{4,}$/.test(regID)) {
     alert("Invalid Registration ID!\\n\\nPlease enter your correct IMD 2026 Registration ID.\\n\\nExpected format: GSY-IMD2026-0001");
     registrationInput.focus();
     return;
