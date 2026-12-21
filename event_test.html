@@ -121,7 +121,7 @@ function showAlreadySubmitted() {
   document.getElementById("submitBtn").disabled = true;
   document.getElementById("result").style.display = "block";
   document.getElementById("result").textContent =
-    "✔ Your certificate request has already been completed on this device. Thank you.";
+    "Already Participated- Certificate already issued";
 }
 
 // =============================
@@ -175,7 +175,7 @@ function updateTimer() {
 function enableSubmission() {
   document.getElementById("submitBtn").disabled = false;
   document.getElementById("result").style.display = "block";
-  document.getElementById("result").textContent = "21 seconds completed. You may submit now.";
+  document.getElementById("result").textContent = "18 seconds completed. You may submit now.";
 }
 
 // =============================
@@ -217,11 +217,10 @@ function showCertificateMessage(message, isSuccess) {
 }
 
 window.addEventListener("message", function(event) {
-  // Apps Script may redirect the iframe response to a googleusercontent.com
-  // origin. The iframe WindowProxy remains the same; accept only this frame
-  // and the expected response type.
   if (event.source !== certificateFrame.contentWindow) return;
   if (!event.data || event.data.type !== "imd2026CertificateResult") return;
+  // Ignore repeat postMessage calls from the Apps Script response page.
+  if (!certificateRequestInProgress) return;
 
   if (certificateResponseTimer) {
     clearTimeout(certificateResponseTimer);
@@ -231,23 +230,44 @@ window.addEventListener("message", function(event) {
   certificateRequestInProgress = false;
   const response = event.data.result || {};
 
-  if (response.success) {
+  if (response.code === "ALREADY_ISSUED") {
+    submitted = true;
+    registrationInput.disabled = true;
+    submitButton.disabled = true;
+    showCertificateMessage("Already Participated- Certificate already issued", false);
+    return;
+  }
+
+  if (response.code === "INVALID_REGISTRATION_ID") {
+    // Keep both controls usable so the participant can correct the ID.
+    registrationInput.disabled = false;
+    submitButton.disabled = false;
+    showCertificateMessage("Invalid Registration ID", false);
+    registrationInput.focus();
+    return;
+  }
+
+  if (response.success && response.code === "SUCCESS") {
     submitted = true;
     const regID = registrationInput.value.trim();
     localStorage.setItem("imd2026_certificate_submitted_" + regID, "YES");
     registrationInput.disabled = true;
     submitButton.disabled = true;
     showCertificateMessage(
-      response.message || "Your certificate has been sent to your registered email and WhatsApp.",
+      "Thank you for Participating IMD2026, your Participation Certificate is sent via email and WhatsApp",
       true
     );
-  } else {
-    submitButton.disabled = false;
-    showCertificateMessage(
-      response.message || "We could not process your request. Please check your Registration ID and payment status, then try again.",
-      false
-    );
+    return;
   }
+
+  // A pending delivery is not recorded as completed. The backend stores each
+  // channel's status and will retry only the channel that is still pending.
+  registrationInput.disabled = false;
+  submitButton.disabled = false;
+  showCertificateMessage(
+    response.message || "We could not complete the certificate request. Please contact Global School of Yoga.",
+    false
+  );
 });
 
 submitButton.addEventListener("click", function() {
@@ -261,7 +281,9 @@ submitButton.addEventListener("click", function() {
   if (!regID) return alert("Please enter your Registration ID.");
 
   if (!/^GSY-IMD2026-\d{4,}$/.test(regID)) {
-    return alert("Invalid Registration ID. Expected format: GSY-IMD2026-XXXX.");
+    showCertificateMessage("Invalid Registration ID", false);
+    registrationInput.focus();
+    return;
   }
 
   if (localStorage.getItem("imd2026_certificate_submitted_" + regID) === "YES") {
@@ -283,7 +305,7 @@ submitButton.addEventListener("click", function() {
       "We did not receive a response from the certificate server. Please wait a moment and try again. If the issue continues, contact technical support. Do not submit repeatedly.",
       false
     );
-  }, 45000);
+  }, 120000);
 
   try {
     certificateForm.submit();
@@ -596,3 +618,5 @@ function toggleTerms() {
 
 </body>
 </html>
+
+
