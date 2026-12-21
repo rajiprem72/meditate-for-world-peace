@@ -289,12 +289,11 @@ if (!confirmSubmission) {
   const regID = registrationInput.value.trim();
   if (!regID) return alert("Please enter your Registration ID.");
 
-  if (!/^GSY-IMD2026-\d{4,}$/.test(regID)) {
-    showCertificateMessage("Invalid Registration ID", false);
-    registrationInput.focus();
-    return;
+ if (!/^GSY-IMD2026-\d{4,}$/.test(regID)) {
+  alert("Invalid Registration ID!\n\nPlease enter your correct IMD 2026 Registration ID.\n\nExpected format: GSY-IMD2026-0001");
+  registrationInput.focus();
+  return;
   }
-
   if (localStorage.getItem("imd2026_certificate_submitted_" + regID) === "YES") {
     submitted = true;
     showAlreadySubmitted();
