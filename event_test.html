@@ -307,15 +307,15 @@ if (!confirmSubmission) {
   showCertificateMessage("Verifying your registration and payment. Please wait; do not close this page.", false);
 
   certificateResponseTimer = setTimeout(function() {
-    certificateRequestInProgress = false;
-    submitButton.disabled = false;
-    certificateResponseTimer = null;
-    showCertificateMessage(
-      "Thank you for Participating IMD2026, your Participation Certificate is sent via email and WhatsApp",
-      false
-    );
-  }, 30000);
+  certificateRequestInProgress = false;
+  submitButton.disabled = false;
+  certificateResponseTimer = null;
 
+  showCertificateMessage(
+    "We have not received a response from the certificate server yet. Please wait and check your email and WhatsApp before submitting again.",
+    false
+  );
+}, 30000);
   try {
     certificateForm.submit();
   } catch (err) {
