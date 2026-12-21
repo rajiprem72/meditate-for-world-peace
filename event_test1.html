@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>International Meditation Day — Online Group Meditation</title>
+
+<style>
+  body { font-family: Arial, sans-serif; margin:0; background:#f6f8fb; color:#222; }
+  .wrap { max-width:900px; margin:28px auto; padding:18px; }
+  h1 { text-align:center; color:#b22; }
+  .player { background:#000; border-radius:10px; overflow:hidden; opacity:0.25; pointer-events:none; }
+  iframe { width:100%; height:520px; border:0; display:block; }
+  .info { margin-top:12px; padding:12px; background:#fff; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.06); }
+  .timer { font-size:22px; font-weight:700; color:#b22; }
+  input[type="text"] { padding:10px; width:100%; max-width:360px; border-radius:6px; border:1px solid #ddd; }
+  button { padding:10px 14px; border-radius:8px; border:0; background:#4e46e5; color:#fff;
+           cursor:pointer; box-shadow:0 4px 12px rgba(78,70,229,0.18); }
+  button[disabled] { opacity:0.55; cursor:not-allowed; }
+  .lockbox { margin-top:15px; padding:12px; background:#fff3cd; border-left:5px solid #ffca2c;
+             font-size:15px; border-radius:6px; }
+  .success { margin-top:16px; padding:14px; background:#e6fff0; border-radius:6px; 
+             color:#0b7a3a; border:1px solid #bfe7c6; font-size:16px; font-weight:bold; }
+</style>
+</head>
+
+<body>
+<div class="wrap">
+  <h1>International Meditation Day — Online Group Meditation</h1>
+
+  <div id="lockMessage" class="lockbox"></div>
+
+  <div class="player" id="playerWrap">
+   <!-- https://www.youtube.com/embed/dkPYQskndVA?enablejsapi=1&playsinline=1&rel=0  --> 
+   <iframe id="ytplayer"
+  src="https://www.youtube.com/embed/dkPYQskndVA?enablejsapi=1&playsinline=1&rel=0"
+  allow="autoplay; encrypted-media; picture-in-picture"
+  allowfullscreen>
+</iframe>
+  </div>
+<!--1055 Seconds (17:35)   -->
+  <div class="info">
+    <div><strong>Required Watch Time:</strong> 1055 Seconds (17:35)</div>
+    <div class="timer" id="timerDisplay">17:35</div>
+
+    <div style="margin-top:12px;">
+      <label><strong>Your Registration ID</strong></label><br>
+      <input type="text" id="regid" placeholder="GSY-IMD2026-XXXX" disabled />
+    </div>
+
+    <div style="margin-top:12px;">
+      <button id="submitBtn" disabled>Submit Completion</button>
+    </div>
+
+    <div id="result" class="success" style="display:none;"></div>
+  </div>
+</div>
+
+<script>
+// =============================
+// CONFIGURATION – CHANGE FOR TESTING
+// =============================
+const EVENT_YEAR  = 2026;
+const EVENT_MONTH = 11;   // December = 11 (0-based)
+const EVENT_DAY   = 21;    // Sunday, 27 December 2026
+const EVENT_HOUR  = 20;   // 11 am
+const EVENT_MIN   = 25;    // 00 minutes
+const REQUIRED_SECONDS = 1055;
+
+// =============================
+let unlockTime = new Date(EVENT_YEAR, EVENT_MONTH, EVENT_DAY, EVENT_HOUR, EVENT_MIN);
+let watchedSeconds = 0;
+let playing = false;
+let intervalTick = null;
+let submitted = false;
+let certificateRequestInProgress = false;
+
+// =============================
+// FORMATTED DATE FOR DISPLAY
+// =============================
+const weekday = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function formatFullDate(d){
+  return `${weekday[d.getDay()]}, ${String(d.getDate()).padStart(2,'0')} ${months[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+// =============================
+// INITIAL PAGE STATE
+// =============================
+const lockMsg = document.getElementById("lockMessage");
+lockMsg.innerHTML = `
+  ⏳ The video and submission will unlock on  
+  <b>${formatFullDate(unlockTime)} at ${unlockTime.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</b>.<br><br>
+  Please keep your Registration ID safe (GSY-IMD2026-XXXX).  
+  You must enter it twice: once here and once in the Event Completion Form.
+`;
+
+if (submitted) {
+  showAlreadySubmitted();
+}
+
+function showAlreadySubmitted() {
+  document.getElementById("playerWrap").style.opacity = "0.25";
+  document.getElementById("playerWrap").style.pointerEvents = "none";
+  document.getElementById("regid").disabled = true;
+  document.getElementById("submitBtn").disabled = true;
+  document.getElementById("result").style.display = "block";
+  document.getElementById("result").textContent =
+    "Already Participated- Certificate already issued";
+}
+
+// =============================
+// YOUTUBE API
+// =============================
+let tag = document.createElement('script');
+tag.src = "https://www.youtube.com/iframe_api";
+document.head.appendChild(tag);
+
+let player;
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player('ytplayer', {
+    events: { 'onStateChange': onPlayerStateChange }
+  });
+}
+
+function onPlayerStateChange(e) {
+  if (e.data === 1) startCounting();
+  else stopCounting();
+}
+
+// =============================
+// TIMER
+// =============================
+function startCounting() {
+  if (playing) return;
+  playing = true;
+
+  intervalTick = setInterval(() => {
+    watchedSeconds++;
+    updateTimer();
+    if (watchedSeconds >= REQUIRED_SECONDS) {
+      enableSubmission();
+      stopCounting();
+    }
+  }, 1000);
+}
+
+function stopCounting() {
+  playing = false;
+  clearInterval(intervalTick);
+}
+
+function updateTimer() {
+  const remain = Math.max(0, REQUIRED_SECONDS - watchedSeconds);
+  const mm = String(Math.floor(remain / 60)).padStart(2,'0');
+  const ss = String(remain % 60).padStart(2,'0');
+  document.getElementById('timerDisplay').textContent = `${mm}:${ss}`;
+}
+
+function enableSubmission() {
+  document.getElementById("submitBtn").disabled = false;
+  document.getElementById("result").style.display = "block";
+  document.getElementById("result").textContent = "18 seconds completed. You may submit now.";
+}
+
+// =============================
+// UNLOCK CHECK
+// =============================
+function checkUnlock() {
+  let now = new Date();
+  if (now >= unlockTime && !submitted) {
+    unlockPage();
+  }
+}
+
+function unlockPage() {
+  lockMsg.style.display = "none";
+  document.getElementById("playerWrap").style.opacity = "1";
+  document.getElementById("playerWrap").style.pointerEvents = "auto";
+  document.getElementById("regid").disabled = false;
+}
+
+setInterval(checkUnlock, 1000);
+
+// =============================
+// =============================
+// CERTIFICATE REQUEST TO APPS SCRIPT
+// =============================
+const APPS_SCRIPT_URL =
+  "https://script.google.com/macros/s/AKfycbwt5eWaN4Fj1tPinve9j65fmitC6hMNe0uRMwBuB_t4sS5qDwaZ4FcM4_KT6OIN4r0YIA/exec";
+const resultBox = document.getElementById("result");
+const submitButton = document.getElementById("submitBtn");
+const registrationInput = document.getElementById("regid");
+let certificateResponseTimer = null;
+let activeJsonpScript = null;
+let activeJsonpCallback = null;
+
+function showCertificateMessage(message, isSuccess) {
+  resultBox.style.display = "block";
+  resultBox.textContent = message;
+  resultBox.style.background = isSuccess ? "#e6fff0" : "#fff3cd";
+  resultBox.style.color = isSuccess ? "#0b7a3a" : "#7a5200";
+  resultBox.style.borderColor = isSuccess ? "#bfe7c6" : "#ffdf80";
+}
+
+function cleanupCertificateJsonp() {
+  if (certificateResponseTimer) {
+    clearTimeout(certificateResponseTimer);
+    certificateResponseTimer = null;
+  }
+  if (activeJsonpScript) {
+    activeJsonpScript.remove();
+    activeJsonpScript = null;
+  }
+  if (activeJsonpCallback) {
+    try { delete window[activeJsonpCallback]; } catch (err) {
+      window[activeJsonpCallback] = undefined;
+    }
+    activeJsonpCallback = null;
+  }
+}
+
+function handleCertificateResponse(response) {
+  cleanupCertificateJsonp();
+  certificateRequestInProgress = false;
+  response = response || {};
+
+  if (response.code === "ALREADY_ISSUED") {
+    submitted = true;
+    registrationInput.disabled = true;
+    submitButton.disabled = true;
+    showCertificateMessage("Already Participated- Certificate already issued", false);
+    return;
+  }
+
+  if (response.code === "INVALID_REGISTRATION_ID") {
+    registrationInput.disabled = false;
+    submitButton.disabled = false;
+    showCertificateMessage("Invalid Registration ID", false);
+    registrationInput.focus();
+    return;
+  }
+
+  if (response.success && response.code === "SUCCESS") {
+    submitted = true;
+    const regID = registrationInput.value.trim();
+    localStorage.setItem("imd2026_certificate_submitted_" + regID, "YES");
+    registrationInput.disabled = true;
+    submitButton.disabled = true;
+    showCertificateMessage(
+      "Thank you for Participating IMD2026, your Participation Certificate is sent via email and WhatsApp",
+      true
+    );
+    return;
+  }
+
+  registrationInput.disabled = false;
+  submitButton.disabled = false;
+  showCertificateMessage(
+    response.message || "We could not complete the certificate request. Please contact Global School of Yoga.",
+    false
+  );
+}
+
+function requestCertificateJsonp(regID) {
+  const callbackName = "imdCertificateCallback_" + Date.now() + "_" +
+    Math.floor(Math.random() * 1000000);
+
+  const script = document.createElement("script");
+  activeJsonpScript = script;
+  activeJsonpCallback = callbackName;
+
+  window[callbackName] = function(response) {
+    handleCertificateResponse(response);
+  };
+
+  const params = new URLSearchParams({
+    action: "issueCertificate",
+    registrationId: regID,
+    callback: callbackName
+  });
+
+  script.onerror = function() {
+    if (!certificateRequestInProgress) return;
+    cleanupCertificateJsonp();
+    certificateRequestInProgress = false;
+    submitButton.disabled = false;
+    showCertificateMessage(
+      "Unable to contact the certificate server. Please check your internet connection and try again.",
+      false
+    );
+  };
+
+  certificateResponseTimer = setTimeout(function() {
+    if (!certificateRequestInProgress) return;
+    cleanupCertificateJsonp();
+    certificateRequestInProgress = false;
+    submitButton.disabled = false;
+    showCertificateMessage(
+      "The certificate server has not responded yet. The request may still be processing. Please check your email and WhatsApp before trying again, or contact support.",
+      false
+    );
+  }, 60000);
+
+  script.src = APPS_SCRIPT_URL + "?" + params.toString();
+  document.head.appendChild(script);
+}
+
+submitButton.addEventListener("click", function() {
+  if (submitted || certificateRequestInProgress) return;
+
+  const confirmSubmission = confirm(
+    "Are you sure you want to submit your Registration ID and receive your participation certificate?\n\n" +
+    "IMPORTANT NOTE:\n" +
+    "Please verify that your Registration ID is correct before proceeding.\n" 
+   );
+  if (!confirmSubmission) return;
+
+  if (watchedSeconds < REQUIRED_SECONDS) {
+    return alert("Please complete the required 18 seconds of meditation before submitting.");
+  }
+
+  const regID = registrationInput.value.trim();
+  if (!regID) return alert("Please enter your Registration ID.");
+
+  if (!/^GSY-IMD2026-\d{4,}$/.test(regID)) {
+    alert("Invalid Registration ID!\n\nPlease enter your correct IMD 2026 Registration ID.\n\nExpected format: GSY-IMD2026-0001");
+    registrationInput.focus();
+    return;
+  }
+
+  if (localStorage.getItem("imd2026_certificate_submitted_" + regID) === "YES") {
+    submitted = true;
+    showAlreadySubmitted();
+    return;
+  }
+
+  certificateRequestInProgress = true;
+  submitButton.disabled = true;
+  showCertificateMessage("Verifying your registration and payment. Please wait; do not close this page.", false);
+  requestCertificateJsonp(regID);
+});
+</script>
+
+
+<!-- TERMS & CONDITIONS SECTION -->
+<section id="terms-section" style="margin:30px 0;">
+  <div style="
+    background:#ffffff;
+    border-radius:12px;
+    padding:18px;
+    box-shadow:0 2px 8px rgba(0,0,0,0.08);
+    font-size:15px;
+    line-height:1.7;
+    color:#333;
+  ">
+
+    <h3 style="margin-top:0;color:#b22;text-align:center;">
+      Terms & Conditions for Participants
+    </h3>
+
+    <p>
+      Thank you for registering for Meditation for World Peace 2026 –
+      World Record Event. Participation is permitted only for registered
+      participants who have successfully paid the applicable donation.
+      Please read the following instructions carefully.
+    </p>
+
+    <button type="button" onclick="toggleTerms()" id="terms-toggle-btn"
+      style="
+        background:#b22;
+        color:#fff;
+        border:none;
+        padding:9px 16px;
+        border-radius:6px;
+        cursor:pointer;
+        font-size:14px;
+      ">
+      Read More
+    </button>
+
+    <div id="full-terms" style="display:none;margin-top:20px;">
+
+      <!-- ================= ENGLISH ================= -->
+      <h3 style="color:#b22;">📌 English</h3>
+
+      <p>
+        Thank you for your interest in participating in
+        <strong>Meditation for World Peace 2026 – World Record Event.</strong>
+        Please follow the instructions applicable to your mode of participation.
+      </p>
+
+      <h4 style="color:#333;">1. ONLINE PARTICIPATION – ₹199</h4>
+
+      <p>
+        <strong>Date:</strong> Sunday, 27 December 2026<br>
+        <strong>Time:</strong> 11:00 AM IST<br>
+        <strong>Mode:</strong> Online
+      </p>
+
+      <p><strong>Eligibility:</strong> Only participants who have successfully
+      registered and paid a donation of ₹199 are eligible for online participation.</p>
+
+      <strong>Rules & Instructions:</strong>
+      <ul>
+        <li>A unique Registration ID will be sent to your registered Email ID and WhatsApp number.</li>
+        <li>After completing the required participation time, enter your Registration ID on this page. Your registration and payment will be verified automatically.</li>
+        <li>The event participation link will be shared again on the event day.</li>
+        <li>The YouTube video will remain locked until exactly 11:00 AM IST.</li>
+        <li>You must click the Play button to begin your participation.</li>
+        <li>A timer will track your actual participation time.</li>
+        <li>If you navigate away from the event page, the video may continue playing, but the participation timer will automatically pause.</li>
+        <li>You can submit your Registration ID only after the required participation timer has been completed.</li>
+        <li>If the video ends before the timer is completed, replay the video and continue until the timer finishes.</li>
+        <li>Your Registration ID will follow this format: <strong>GSY-IMD2026-XXXX</strong>.</li>
+        <li>Upon successful completion and verification, your e-certificate will be sent to your registered Email ID and WhatsApp number.</li>
+        <li>Multiple participation attempts or registrations by the same participant for the same event are not permitted.</li>
+      </ul>
+
+      <p>
+        <strong>Technical Support:</strong><br>
+        If you experience any technical issues from our end and do not receive
+        your e-certificate despite successfully completing the participation
+        process, please contact our support team:
+        <br><br>
+        <strong>Tamil:</strong> 96771 62580 / 82485 79145<br>
+        <strong>English:</strong> 73054 03416 / 78128 57894<br>
+        <strong>Hindi:</strong> 76038 89674
+      </p>
+
+      <hr>
+
+      <h4 style="color:#333;">2. OFFLINE PARTICIPATION – ₹399</h4>
+
+      <p>
+        <strong>Date:</strong> Sunday, 27 December 2026<br>
+        <strong>Time:</strong> 11:00 AM – 12:00 Noon<br>
+        <strong>Mode:</strong> Offline – Physical Participation<br>
+        <strong>Venue:</strong> Vethathiri Maharishi College of Yoga,
+        Thiruvanmiyur, Chennai – 600041.
+      </p>
+
+      <p><strong>Eligibility:</strong> Only participants who have successfully
+      registered and paid a donation of ₹399 are eligible for offline participation.</p>
+
+      <strong>Rules & Instructions:</strong>
+      <ul>
+        <li>Participants must report to the designated venue and follow the instructions provided by the event organisers.</li>
+        <li>Please cooperate with the event coordinators and adhere to the guidelines announced at the venue.</li>
+        <li>Participants are expected to actively participate in the scheduled meditation programme.</li>
+        <li>Attendance and successful completion of the participation requirements will be verified by the event organisers.</li>
+        <li>Upon successful completion and verification, participants will receive a Participation Certificate.</li>
+      </ul>
+
+      <hr>
+
+      <!-- ================= TAMIL ================= -->
+      <h3 style="color:#b22;">📌 தமிழ்</h3>
+
+      <p>
+        <strong>உலக அமைதிக்கான தியானம் 2026 – உலக சாதனை நிகழ்வில்</strong>
+        பங்கேற்க ஆர்வம் காட்டியதற்கு நன்றி.
+        பதிவு செய்து, உரிய நன்கொடையை வெற்றிகரமாகச் செலுத்திய
+        பங்கேற்பாளர்களுக்கு மட்டுமே நிகழ்வில் பங்கேற்க அனுமதி வழங்கப்படும்.
+        கீழே கொடுக்கப்பட்டுள்ள வழிமுறைகளை கவனமாகப் படிக்கவும்.
+      </p>
+
+      <h4 style="color:#333;">1. ஆன்லைன் பங்கேற்பு – ₹199</h4>
+
+      <p>
+        <strong>நாள்:</strong> ஞாயிற்றுக்கிழமை, 27 டிசம்பர் 2026<br>
+        <strong>நேரம்:</strong> காலை 11:00 மணி (IST)<br>
+        <strong>பங்கேற்பு முறை:</strong> ஆன்லைன்
+      </p>
+
+      <p>
+        <strong>தகுதி:</strong> ரூ.199 நன்கொடை செலுத்தி முறையாகப்
+        பதிவு செய்தவர்கள் மட்டுமே ஆன்லைன் நிகழ்வில் பங்கேற்கத் தகுதியுடையவர்கள்.
+      </p>
+
+      <strong>விதிமுறைகள் மற்றும் வழிமுறைகள்:</strong>
+      <ul>
+        <li>உங்களுக்கான தனிப்பட்ட பதிவு எண் (Registration ID), நீங்கள் பதிவு செய்த மின்னஞ்சல் முகவரி மற்றும் WhatsApp எண்ணிற்கு அனுப்பப்படும்.</li>
+        <li>தேவையான பங்கேற்பு நேரத்தை முடித்த பிறகு, இந்தப் பக்கத்தில் உங்கள் பதிவு எண்ணை உள்ளிடவும். உங்கள் பதிவு மற்றும் கட்டணம் தானாகவே சரிபார்க்கப்படும்.</li>
+        <li>நிகழ்விற்கான இணைப்பு (Event Link) நிகழ்வு நாளில் மீண்டும் பகிரப்படும்.</li>
+        <li>YouTube வீடியோ சரியாக காலை 11:00 மணி வரை பூட்டப்பட்டிருக்கும். அதற்குப் பிறகே வீடியோவைப் பார்க்க முடியும்.</li>
+        <li>வீடியோவைத் தொடங்க Play பொத்தானை அழுத்த வேண்டும்.</li>
+        <li>உங்களுடைய உண்மையான பங்கேற்பு நேரம் Timer மூலம் கணக்கிடப்படும்.</li>
+        <li>நீங்கள் வேறு பக்கத்திற்குச் சென்றால், வீடியோ தொடர்ந்து இயங்க வாய்ப்புள்ளது. ஆனால் பங்கேற்பு நேரத்தைக் கணக்கிடும் Timer தானாகவே நிறுத்தப்படும்.</li>
+        <li>தேவையான பங்கேற்பு நேரம் முழுமையாக முடிந்த பிறகே உங்கள் பதிவு எண்ணைச் சமர்ப்பிக்க முடியும்.</li>
+        <li>Timer முடிவதற்கு முன்பே வீடியோ முடிந்துவிட்டால், Timer முடியும் வரை வீடியோவை மீண்டும் இயக்கிப் பார்க்க வேண்டும்.</li>
+        <li>உங்கள் பதிவு எண்ணின் வடிவம்: <strong>GSY-IMD2026-XXXX</strong>.</li>
+        <li>பங்கேற்பை வெற்றிகரமாக முடித்து சரிபார்ப்பு செய்யப்பட்ட பிறகு, மின்னணுச் சான்றிதழ் உங்கள் மின்னஞ்சல் மற்றும் WhatsApp எண்ணிற்கு அனுப்பப்படும்.</li>
+        <li>ஒரே நபர் ஒரே நிகழ்வில் பலமுறை பங்கேற்பதற்கோ அல்லது மீண்டும் பதிவு செய்வதற்கோ அனுமதி இல்லை.</li>
+      </ul>
+
+      <p>
+        <strong>தொழில்நுட்ப உதவி:</strong><br>
+        எங்கள் தரப்பில் ஏற்படும் தொழில்நுட்பக் கோளாறு காரணமாக,
+        நீங்கள் பங்கேற்பை வெற்றிகரமாக முடித்தும் மின்னணுச் சான்றிதழ்
+        கிடைக்கவில்லை என்றால், கீழே உள்ள எண்களைத் தொடர்புகொள்ளவும்:
+        <br><br>
+        <strong>தமிழ்:</strong> 96771 62580 / 82485 79145<br>
+        <strong>ஆங்கிலம்:</strong> 73054 03416 / 78128 57894<br>
+        <strong>இந்தி:</strong> 76038 89674
+      </p>
+
+      <hr>
+
+      <h4 style="color:#333;">2. நேரடி பங்கேற்பு – ₹399</h4>
+
+      <p>
+        <strong>நாள்:</strong> ஞாயிற்றுக்கிழமை, 27 டிசம்பர் 2026<br>
+        <strong>நேரம்:</strong> காலை 11:00 மணி முதல் நண்பகல் 12:00 மணி வரை<br>
+        <strong>பங்கேற்பு முறை:</strong> நேரடி நிகழ்வு (Offline)<br>
+        <strong>இடம்:</strong> வேதாத்திரி மகரிஷி யோகக் கல்லூரி,
+        திருவான்மியூர், சென்னை – 600041.
+      </p>
+
+      <p>
+        <strong>தகுதி:</strong> ரூ.399 நன்கொடை செலுத்தி முறையாகப்
+        பதிவு செய்தவர்கள் மட்டுமே நேரடி நிகழ்வில் பங்கேற்கத் தகுதியுடையவர்கள்.
+      </p>
+
+      <strong>விதிமுறைகள் மற்றும் வழிமுறைகள்:</strong>
+      <ul>
+        <li>பங்கேற்பாளர்கள் குறிப்பிட்ட நிகழ்வு நடைபெறும் இடத்திற்கு நேரில் வந்து, நிகழ்ச்சி ஏற்பாட்டாளர்கள் வழங்கும் வழிமுறைகளைப் பின்பற்ற வேண்டும்.</li>
+        <li>நிகழ்ச்சி ஒருங்கிணைப்பாளர்களுக்கு முழு ஒத்துழைப்பு வழங்கி, அங்கு அறிவிக்கப்படும் விதிமுறைகளைக் கடைப்பிடிக்க வேண்டும்.</li>
+        <li>திட்டமிடப்பட்ட தியான நிகழ்வில் பங்கேற்பாளர்கள் முழுமையாகக் கலந்து கொள்ள வேண்டும்.</li>
+        <li>பங்கேற்பு மற்றும் நிகழ்வை வெற்றிகரமாக நிறைவு செய்தது நிகழ்ச்சி ஏற்பாட்டாளர்களால் சரிபார்க்கப்படும்.</li>
+        <li>வெற்றிகரமாகப் பங்கேற்று சரிபார்ப்பை நிறைவு செய்தவர்களுக்கு பங்கேற்புச் சான்றிதழ் வழங்கப்படும்.</li>
+      </ul>
+
+      <hr>
+
+      <!-- ================= HINDI ================= -->
+      <h3 style="color:#b22;">📌 हिंदी</h3>
+
+      <p>
+        <strong>विश्व शांति के लिए ध्यान 2026 – विश्व रिकॉर्ड कार्यक्रम</strong>
+        में भाग लेने में आपकी रुचि के लिए धन्यवाद।
+        इस कार्यक्रम में केवल वे प्रतिभागी भाग ले सकते हैं जिन्होंने
+        सफलतापूर्वक पंजीकरण किया है और निर्धारित दान राशि का भुगतान किया है।
+        कृपया अपनी भागीदारी के तरीके के अनुसार नीचे दिए गए निर्देशों को ध्यानपूर्वक पढ़ें।
+      </p>
+
+      <h4 style="color:#333;">1. ऑनलाइन भागीदारी – ₹199</h4>
+
+      <p>
+        <strong>दिनांक:</strong> रविवार, 27 दिसंबर 2026<br>
+        <strong>समय:</strong> सुबह 11:00 बजे (IST)<br>
+        <strong>माध्यम:</strong> ऑनलाइन
+      </p>
+
+      <p>
+        <strong>पात्रता:</strong> केवल वे प्रतिभागी जिन्होंने ₹199 का
+        दान देकर सफलतापूर्वक पंजीकरण किया है, ऑनलाइन कार्यक्रम में भाग लेने
+        के पात्र होंगे।
+      </p>
+
+      <strong>नियम एवं निर्देश:</strong>
+      <ul>
+        <li>आपकी विशिष्ट पंजीकरण ID आपके पंजीकृत Email ID और WhatsApp नंबर पर भेजी जाएगी।</li>
+        <li>निर्धारित भागीदारी समय पूरा करने के बाद इस पेज पर अपनी पंजीकरण ID दर्ज करें। आपके पंजीकरण और भुगतान का सत्यापन अपने आप किया जाएगा।</li>
+        <li>कार्यक्रम का लिंक कार्यक्रम वाले दिन दोबारा साझा किया जाएगा।</li>
+        <li>YouTube वीडियो ठीक सुबह 11:00 बजे तक लॉक रहेगा। इसके बाद ही वीडियो उपलब्ध होगा।</li>
+        <li>वीडियो शुरू करने के लिए आपको Play बटन पर क्लिक करना होगा।</li>
+        <li>आपकी वास्तविक भागीदारी का समय Timer द्वारा दर्ज किया जाएगा।</li>
+        <li>यदि आप कार्यक्रम के पेज से किसी अन्य पेज पर जाते हैं, तो वीडियो चलता रह सकता है, लेकिन भागीदारी का Timer अपने आप रुक जाएगा।</li>
+        <li>निर्धारित भागीदारी समय पूरा होने के बाद ही आप अपनी पंजीकरण ID जमा कर सकेंगे।</li>
+        <li>यदि Timer पूरा होने से पहले वीडियो समाप्त हो जाता है, तो Timer पूरा होने तक वीडियो को दोबारा चलाएं।</li>
+        <li>आपकी पंजीकरण ID का प्रारूप होगा: <strong>GSY-IMD2026-XXXX</strong>.</li>
+        <li>सफलतापूर्वक भागीदारी पूरी होने और सत्यापन के बाद आपका ई-प्रमाणपत्र आपके पंजीकृत Email ID और WhatsApp नंबर पर भेजा जाएगा।</li>
+        <li>एक ही प्रतिभागी को एक ही कार्यक्रम में बार-बार भाग लेने या दोबारा पंजीकरण करने की अनुमति नहीं है।</li>
+      </ul>
+
+      <p>
+        <strong>तकनीकी सहायता:</strong><br>
+        यदि हमारी ओर से किसी तकनीकी समस्या के कारण आपको सफलतापूर्वक
+        भागीदारी पूरी करने के बावजूद ई-प्रमाणपत्र प्राप्त नहीं होता है,
+        तो कृपया हमारी सहायता टीम से संपर्क करें:
+        <br><br>
+        <strong>तमिल:</strong> 96771 62580 / 82485 79145<br>
+        <strong>अंग्रेज़ी:</strong> 73054 03416 / 78128 57894<br>
+        <strong>हिंदी:</strong> 76038 89674
+      </p>
+
+      <hr>
+
+      <h4 style="color:#333;">2. ऑफलाइन भागीदारी – ₹399</h4>
+
+      <p>
+        <strong>दिनांक:</strong> रविवार, 27 दिसंबर 2026<br>
+        <strong>समय:</strong> सुबह 11:00 बजे से दोपहर 12:00 बजे तक<br>
+        <strong>माध्यम:</strong> ऑफलाइन – प्रत्यक्ष भागीदारी<br>
+        <strong>स्थान:</strong> वेदात्तिरी महर्षि योग महाविद्यालय,
+        तिरुवान्मियूर, चेन्नई – 600041.
+      </p>
+
+      <p>
+        <strong>पात्रता:</strong> केवल वे प्रतिभागी जिन्होंने ₹399 का
+        दान देकर सफलतापूर्वक पंजीकरण किया है, ऑफलाइन कार्यक्रम में
+        भाग लेने के पात्र होंगे।
+      </p>
+
+      <strong>नियम एवं निर्देश:</strong>
+      <ul>
+        <li>प्रतिभागियों को निर्धारित कार्यक्रम स्थल पर पहुंचकर आयोजकों द्वारा दिए गए निर्देशों का पालन करना होगा।</li>
+        <li>कृपया कार्यक्रम समन्वयकों के साथ सहयोग करें और कार्यक्रम स्थल पर घोषित सभी दिशानिर्देशों का पालन करें।</li>
+        <li>प्रतिभागियों से निर्धारित ध्यान कार्यक्रम में सक्रिय रूप से भाग लेने की अपेक्षा की जाती है।</li>
+        <li>उपस्थिति और भागीदारी की सफल पूर्णता का सत्यापन कार्यक्रम आयोजकों द्वारा किया जाएगा।</li>
+        <li>सफलतापूर्वक भागीदारी पूरी करने और सत्यापन के बाद प्रतिभागियों को सहभागिता प्रमाणपत्र प्रदान किया जाएगा।</li>
+      </ul>
+
+      <hr>
+
+      <p style="text-align:center;font-weight:bold;color:#b22;">
+        Together for World Peace!<br>
+        Global School of Yoga
+      </p>
+
+    </div>
+  </div>
+</section>
+
+<script>
+function toggleTerms() {
+  const terms = document.getElementById("full-terms");
+  const btn = document.getElementById("terms-toggle-btn");
+
+  if (terms.style.display === "none") {
+    terms.style.display = "block";
+    btn.innerText = "Read Less";
+  } else {
+    terms.style.display = "none";
+    btn.innerText = "Read More";
+  }
+}
+</script>
+
+
+</body>
+</html>
