@@ -271,6 +271,13 @@ window.addEventListener("message", function(event) {
 });
 
 submitButton.addEventListener("click", function() {
+  const confirmSubmission = confirm(
+  "Are you sure you want to submit your Registration ID and receive your participation certificate?"
+);
+
+if (!confirmSubmission) {
+  return;
+}
   if (submitted || certificateRequestInProgress) return;
 
   if (watchedSeconds < REQUIRED_SECONDS) {
